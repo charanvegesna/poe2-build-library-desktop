@@ -6,10 +6,9 @@ Save Mobalytics Path of Exile 2 guides on your own computer, split into skill tr
 
 You need Node 24 or newer to build it.
 
-**Linux**
+**Linux**, in this folder:
 
 ```sh
-cd desktop
 npm install
 npm run package:linux
 npm run install:linux     # adds it to your app launcher, no root needed

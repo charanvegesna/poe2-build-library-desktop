@@ -65,6 +65,22 @@ describe('wiki', () => {
     await call('GET', '/api/wiki/search?q=headhunter')
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
+  it('fills in item details with one request and turns wiki markup into text', async () => {
+    const row = (t: object) => ({ title: { class: 'Belt', base: null, level: '1', str: null, dex: null, int: null, implicit: null, explicit: null, ...t } })
+    fetcher.mockImplementation(async () => new Response(JSON.stringify({ cargoquery: [
+      row({ page: 'Ryslatha&#039;s Coil (old)', name: 'Ryslatha&#039;s Coil', level: '99' }),
+      row({ page: 'Ryslatha&#039;s Coil', name: 'Ryslatha&#039;s Coil', base: 'Ornate Belt', level: '31', implicit: 'Has (1-2) [[Charm]] Slots', explicit: '10% more [[Attack|Attacks]]&lt;br&gt;&lt;i&gt;+5&lt;/i&gt; to [[Life]]' }),
+      row({ page: 'Gothic Quarterstaff', name: 'Gothic Quarterstaff', class: 'Quarterstaff', level: '11', str: '0', dex: '18', int: '9' }),
+    ] }), { headers: { 'content-type': 'application/json' } }))
+    const url = `/api/wiki/items?names=${encodeURIComponent('Gothic Quarterstaff|Ryslatha\'s Coil|x" OR 1=1')}`
+    const r = (await call('GET', url)).json()
+    expect(r["Ryslatha's Coil"]).toEqual({ itemClass: 'Belt', base: 'Ornate Belt', requires: ['Level 31'], implicit: ['Has (1-2) Charm Slots'], explicit: ['10% more Attacks', '+5 to Life'] })
+    expect(r['Gothic Quarterstaff'].requires).toEqual(['Level 11', '9 Int', '18 Dex'])
+    expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get('where')).toBe(`items.name IN ("Gothic Quarterstaff","Ryslatha's Coil","x OR 1=1")`)
+    await call('GET', url)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect((await call('GET', '/api/wiki/items?names=')).json()).toEqual({})
+  })
   it('explains when the wiki is down', async () => {
     fetcher.mockRejectedValue(new Error('offline'))
     const r = await call('GET', '/api/wiki/page?title=Headhunter')

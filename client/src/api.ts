@@ -3,6 +3,8 @@ import type { Tree } from '../../shared/tree.ts'
 
 export interface BuildDetail { summary: BuildSummary; build: Build; snapshots: SnapshotInfo[]; progress: Progress; notes: string }
 export interface WikiHit { title: string; itemClass: string | null; rarity: string | null; level: string | null; icon: string | null }
+/** What the wiki knows about an item, for whatever a guide leaves out. */
+export interface ItemFacts { itemClass: string | null; base: string | null; requires: string[]; implicit: string[]; explicit: string[] }
 export interface WikiPage { title: string; html: string; url: string }
 
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -31,6 +33,7 @@ export const api = {
   saveNotes: (id: number, body: string) => call('PUT', `/builds/${id}/notes`, { body }),
   tree: () => call<Tree>('GET', '/tree'),
   wikiSearch: (text: string, signal?: AbortSignal) => call<WikiHit[]>('GET', `/wiki/search?q=${q(text)}`, undefined, signal),
+  wikiItems: (names: string, signal?: AbortSignal) => call<Record<string, ItemFacts>>('GET', `/wiki/items?names=${q(names)}`, undefined, signal),
   wikiPage: (title: string, signal?: AbortSignal) => call<WikiPage>('GET', `/wiki/page?title=${q(title)}`, undefined, signal),
 }
 

@@ -31,6 +31,17 @@ describe('normalize', () => {
     expect(druid.stages.map((s) => s.tree.main.length)).toEqual([22, 40, 63])
     expect(gemling.stages.map((s) => s.gems.length)).toEqual([6, 8, 12])
   })
+  it('reads two-handed weapons, item states and chakra runes, and drops Path of Building markup', () => {
+    const f = load('druid'), eq = f.doc.data.buildVariants.values[0].equipment
+    eq.helmet.commonItem.modifiers = ['Corrupted']
+    eq.helmet.commonItem.explicitDescriptions = [{ description: '{tags:defences}{range:0.5}(20-30)% increased Armour', modifiers: null, mustHave: true }]
+    eq.chakras = [{ slug: 'iron-rune', iconUrl: null }, { slug: 'body-rune', iconUrl: null }]
+    const gear = normalize(f).stages.find((s) => s.gear.some((g) => g.slot === 'chakra1'))!.gear
+    const at = (slot: string) => gear.find((g) => g.slot === slot)!.item
+    expect(at('mainHand.set1').twoHanded).toBe(true)
+    expect(at('helmet')).toMatchObject({ twoHanded: false, flags: ['Corrupted'], mods: [{ text: '(20-30)% increased Armour', must: true }] })
+    expect(gear.filter((g) => g.slot.startsWith('chakra')).map((g) => `${g.label}: ${g.item.name}`)).toEqual(['Chakra 1: Iron Rune', 'Chakra 2: Body Rune'])
+  })
   it('reads notes, gear, jewels, atlas and quests', () => {
     expect(richText(druid.stages[0].gemNotes).length).toBeGreaterThan(20)
     expect(druid.stages[2].gear.some((g) => g.slot === 'mainHand.set1')).toBe(true)

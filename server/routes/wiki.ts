@@ -11,6 +11,13 @@ const GAP_MS = 350
 
 export interface WikiHit { title: string; itemClass: string | null; rarity: string | null; level: string | null; icon: string | null }
 
+const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' }
+const decode = (s: string) => s.replace(/&(?:#(\d{1,6})|(\w+));/g, (all, n, name) => (n ? String.fromCodePoint(Number(n)) : ENTITY[name] ?? all))
+/** Wiki markup such as "10% more [[Attack|Attacks]]&lt;br&gt;…" as plain lines. */
+export const statLines = (text: unknown): string[] =>
+  typeof text !== 'string' ? [] : decode(text).split(/<br\s*\/?>|\n/i)
+    .map((l) => l.replace(/<[^>]*>/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/'{2,}/g, '').trim()).filter(Boolean)
+
 class WikiDown extends Error {}
 
 export function wikiRoutes(app: FastifyInstance, store: Store, fetcher: typeof fetch = fetch) {
@@ -70,6 +77,36 @@ export function wikiRoutes(app: FastifyInstance, store: Store, fetcher: typeof f
       const l = q.toLowerCase()
       const rank = (h: WikiHit) => { const t = h.title.toLowerCase(); return (t === l ? 0 : t.startsWith(l) ? 1 : t.includes(l) ? 2 : 3) + (h.itemClass ? 0 : 0.5) }
       return [...hits.values()].sort((a, b) => rank(a) - rank(b)).slice(0, 30)
+    } catch (e) {
+      if (e instanceof WikiDown) return reply.code(502).send(DOWN)
+      throw e
+    }
+  })
+
+  /** Details for a whole stage's items in one request, by exact name. */
+  app.get('/api/wiki/items', async (req, reply) => {
+    const { names } = z.object({ names: z.string().max(4000) }).parse(req.query)
+    const wanted = [...new Set(names.split('|').map((n) => n.replace(/["\\]/g, '').trim()).filter((n) => n && n.length <= 80))].sort().slice(0, 50)
+    if (!wanted.length) return {}
+    try {
+      const r = await api({
+        action: 'cargoquery', tables: 'items', limit: '200',
+        fields: 'items._pageName=page,items.name=name,items.class=class,items.base_item=base,items.required_level=level,items.required_strength=str,items.required_dexterity=dex,items.required_intelligence=int,items.implicit_stat_text=implicit,items.explicit_stat_text=explicit',
+        where: `items.name IN (${wanted.map((n) => `"${n}"`).join(',')})`,
+      }, 7 * 24 * HOUR)
+      const out: Record<string, object> = {}
+      for (const { title: t } of r.cargoquery ?? []) {
+        const name = decode(String(t.name ?? ''))
+        // Several items can share a name. The one with its own page under that name is the usual one.
+        if (!name || (name in out && decode(String(t.page)) !== name)) continue
+        const over = (v: unknown, least: number) => Number(v) > least
+        out[name] = {
+          itemClass: t.class ?? null, base: t.base ? decode(t.base) : null,
+          requires: [over(t.level, 1) && `Level ${t.level}`, over(t.str, 0) && `${t.str} Str`, over(t.int, 0) && `${t.int} Int`, over(t.dex, 0) && `${t.dex} Dex`].filter(Boolean),
+          implicit: statLines(t.implicit), explicit: statLines(t.explicit),
+        }
+      }
+      return out
     } catch (e) {
       if (e instanceof WikiDown) return reply.code(502).send(DOWN)
       throw e

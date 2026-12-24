@@ -29,6 +29,10 @@ export interface Item {
   runes: GemRef[]
   anointment: string | null
   tradeUrl: string | null
+  /** Leaves no room for an off-hand item. */
+  twoHanded: boolean
+  /** States such as "Corrupted". */
+  flags: string[]
 }
 export interface GearSlot { slot: string; label: string; item: Item }
 export interface PriorityNode { id: string; name: string; type: string }

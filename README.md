@@ -24,6 +24,7 @@ npm run install:linux     # adds it to your app launcher, no root needed
 - **If Mobalytics shows a "Just a moment" check** for longer than 30 seconds, its window appears. Finish the check there and the import continues.
 - **Updates:** choose **Check for update**, or visit a saved guide in the Browse guides window. Differences appear under **Changes**.
 - **Saved builds** are behind the menu button at the top left.
+- **Equipment** is laid out like the game's inventory. Hover over an item for its details, click it for its wiki page, or use its corner icons to tick it off or find it on the trade site.
 - **Wiki:** use the search box, or click any underlined gem or item name.
 
 ## Your library

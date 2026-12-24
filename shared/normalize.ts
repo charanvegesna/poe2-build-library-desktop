@@ -92,6 +92,9 @@ const SLOT_ORDER = Object.keys(SLOT_LABELS)
 const slotLabel = (k: string) =>
   SLOT_LABELS[k] ?? titleize(k.replace(/([a-z])([A-Z0-9])/g, '$1-$2').toLowerCase())
 
+/** Guides made with Path of Building can carry its markup: "{tags:defences}{range:0.5}+10 to Armour". */
+const plain = (text: string) => text.replace(/\{[^{}]*\}/g, '').trim()
+
 function item(holder: Obj): Item | null {
   const c = obj(holder.commonItem)
   const slug = str(c.slug)
@@ -101,7 +104,7 @@ function item(holder: Obj): Item | null {
   return {
     slug: slug ?? name, name, icon: safeUrl(c.iconURL), itemClass: str(c.itemClassSlug), unique: c.isUnique === true,
     mods: objs(c.explicitDescriptions).flatMap((d) => {
-      const text = str(d.description)
+      const text = plain(str(d.description) ?? '')
       return text ? [{ text, must: d.mustHave === true, tags: strs(d.modifiers) }] : []
     }),
     affixes: [...objs(c.prefixes), ...objs(c.suffixes)].flatMap((a) => str(a.slug) ?? []),
@@ -111,12 +114,19 @@ function item(holder: Obj): Item | null {
       return s ? [{ slug: s, name: titleize(s), icon: safeUrl(r.iconUrl) }] : []
     }),
     anointment: str(obj(holder.anointment).slug),
-    tradeUrl: safeUrl(obj(c.poe2TradeRequest).url),
+    tradeUrl: safeUrl(obj(c.poe2TradeRequest).url), twoHanded: holder.blocksOffHand === true, flags: strs(c.modifiers),
   }
 }
 function gear(equipment: unknown): GearSlot[] {
   const out: GearSlot[] = []
   for (const [slot, v] of Object.entries(obj(equipment))) {
+    // Martial Artists socket runes into their chakras. These are stored as a plain list of runes.
+    if (slot === 'chakras') {
+      objs(v).forEach((r, i) => {
+        const it = item({ commonItem: { slug: r.slug, iconURL: r.iconUrl, itemClassSlug: 'rune' } })
+        if (it) out.push({ slot: `chakra${i + 1}`, label: `Chakra ${i + 1}`, item: it })
+      })
+    }
     if (!isObj(v)) continue
     const direct = item(v)
     if (direct) out.push({ slot, label: slotLabel(slot), item: direct })

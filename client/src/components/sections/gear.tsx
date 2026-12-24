@@ -1,34 +1,32 @@
-import { readableAffix, titleize } from '../../../../shared/normalize.ts'
+import { readableAffix } from '../../../../shared/normalize.ts'
 import type { Item } from '../../../../shared/types.ts'
 import { keys } from '../../../../shared/plan.ts'
+import type { ItemFacts } from '../../api.ts'
 import { useBuild } from '../../ctx.tsx'
 import { Icon, Prose, Term, Tick } from '../bits.tsx'
+import { EquipmentBoard, ItemText, useItemFacts } from '../Equipment.tsx'
 import { useNodeName } from './leveling.tsx'
 
 const Trade = ({ url }: { url: string | null }) => (url ? <a href={url} target="_blank" rel="noreferrer noopener">Find on trade site</a> : null)
-function ItemCard({ slot, label, item }: { slot: string; label: string; item: Item }) {
+function ItemCard({ slot, label, item, facts }: { slot: string; label: string; item: Item; facts?: ItemFacts }) {
   return (
     <article className={item.unique ? 'item is-unique' : 'item'}>
       <header><Icon src={item.icon} size={46} /><div><small>{label}</small><h3><Term name={item.name} className={item.unique ? 'unique' : ''} /></h3></div><Tick id={keys.gear(slot, item.slug)} label={`Got ${item.name}`} /></header>
-      {!!item.stats.length && <p className="dim">{item.stats.map((s) => `${s.name} ${s.value}`).join(', ')}</p>}
-      {!!item.requirements.length && <p className="dim">Requires {item.requirements.map((s) => `${s.name} ${s.value}`).join(', ')}</p>}
-      <ul className="mods">
-        {item.mods.length ? item.mods.map((m, i) => <li key={i} className={m.must ? 'must' : ''}>{m.text}{m.must && <small> must have</small>}{!!m.tags.length && <small> {m.tags.join(', ')}</small>}</li>)
-          : item.affixes.map((a, i) => <li key={i}>{readableAffix(a)}</li>)}
-      </ul>
-      {!!item.runes.length && <p className="supports">{item.runes.map((r, i) => <Term key={i} name={r.name} icon={r.icon} />)}</p>}
-      {item.anointment && <p className="dim">Anointed: {titleize(item.anointment.replace(/^anointment-/, ''))}</p>}
+      <ItemText item={item} facts={facts} />
       <Trade url={item.tradeUrl} />
     </article>
   )
 }
 export function Equipment() {
   const { stage } = useBuild()
+  const facts = useItemFacts(stage.gear.map((g) => g.item))
   return (
     <>
-      {!!stage.gearPriority.length && <section><h3>Priority</h3><ol className="ranked">{stage.gearPriority.map((p, i) => <li key={i}><Icon src={p.icon} size={34} /><span><Term name={p.name} /><small>{p.slot}</small>{p.note && <small>{p.note}</small>}</span></li>)}</ol></section>}
+      {stage.gear.length ? <EquipmentBoard stage={stage} facts={facts} /> : <p className="dim">This stage lists no equipment.</p>}
+      {!!stage.gearPriority.length && <section><h3>Equipment priority</h3><ol className="ranked">{stage.gearPriority.map((p, i) => <li key={i}><Icon src={p.icon} size={34} /><span><Term name={p.name} /><small>{p.slot}</small>{p.note && <small>{p.note}</small>}</span></li>)}</ol></section>}
       {!!stage.gearNotes.length && <section><h3>Author’s notes</h3><Prose nodes={stage.gearNotes} /></section>}
-      {stage.gear.length ? <div className="cards">{stage.gear.map((g) => <ItemCard key={g.slot} slot={g.slot} label={g.label} item={g.item} />)}</div> : <p className="dim">This stage lists no equipment.</p>}
+      {!!stage.gear.length && <details className="gear-list"><summary>Show all items as a list</summary><div className="cards">{stage.gear.map((g) => <ItemCard key={g.slot} slot={g.slot} label={g.label} item={g.item} facts={facts[g.item.name]} />)}</div></details>}
+      {stage.gear.some((g) => facts[g.item.name]) && <p className="dim">Details the guide leaves out, such as requirements and unique modifiers, come from the <a href="https://www.poe2wiki.net" target="_blank" rel="noreferrer noopener">PoE2 Wiki</a> (CC BY-NC-SA 3.0).</p>}
     </>
   )
 }

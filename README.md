@@ -4,17 +4,58 @@ Save Mobalytics Path of Exile 2 guides on your own computer, split into skill tr
 
 ## Install
 
-You need Node 24 or newer to build it.
+Download the file for your system from the [latest release](https://github.com/charanvegesna/poe2-build-library-desktop/releases/latest). You don't need anything else.
 
-**Linux**, in this folder:
+| System | File |
+|---|---|
+| Windows | `PoE2-Build-Library-Setup-….exe` |
+| Linux | `PoE2-Build-Library-….AppImage` |
+
+### Windows
+
+1. Run the `.exe` you downloaded.
+2. If Windows says it protected your PC, choose **More info**, then **Run anyway**. This appears because the installer isn't signed.
+3. Follow the steps, then open **PoE2 Build Library** from the Start menu.
+
+To update, run the newer installer. To remove the app, use **Settings > Apps**.
+
+### Linux
+
+1. Allow the file to run: right-click it and turn on "Executable" in its properties, or use a terminal in your download folder:
+
+   ```sh
+   chmod +x PoE2-Build-Library-*.AppImage
+   ```
+2. Double-click it, or start it from the terminal:
+
+   ```sh
+   ./PoE2-Build-Library-*.AppImage
+   ```
+
+To update, replace the file with the newer one. To remove the app, delete the file.
+
+**If it doesn't start** and mentions `libfuse.so.2`, install FUSE 2, or add `--appimage-extract-and-run` to the command above.
+
+| System | Command |
+|---|---|
+| Ubuntu 24.04 or newer | `sudo apt install libfuse2t64` |
+| Ubuntu 22.04, Debian 12 | `sudo apt install libfuse2` |
+| Fedora | `sudo dnf install fuse-libs` |
+| Arch | `sudo pacman -S fuse2` |
+
+**If your system blocks user namespaces**, as Ubuntu 24.04 does by default, the AppImage starts without the browser sandbox that isolates web pages. It still works, but with less protection when you browse guides.
+
+### Build it yourself
+
+You need Node 24 or newer. In this folder:
 
 ```sh
 npm install
-npm run package:linux
-npm run install:linux     # adds it to your app launcher, no root needed
+npm run package:linux     # or package:windows, on a Windows PC
+npm run install:linux     # Linux only: adds it to your app launcher, no root needed
 ```
 
-**Windows:** run the "Windows installer" job under Actions on GitHub and download the result, or run `npm install` and `npm run package:windows` on a Windows PC. The installer is not signed, so Windows shows a warning the first time.
+The files end up in `release/`. The "Windows installer" job under Actions on GitHub builds the Windows one without a Windows PC.
 
 ## Use
 
@@ -44,7 +85,7 @@ To start with the builds from the web app, before saving anything here: `npm run
 - Items can only be pasted from the English version of the game.
 - The damage shown for a weapon is the weapon's own, not your character's.
 - Atlas choices are stored as numbers only, so the app links to the original guide for their layout.
-- The app opens no network port. Mobalytics pages run in their own sandboxed session and cannot reach your library.
+- The app opens no network port. Mobalytics pages run in their own session and cannot reach your library.
 
 ## Development
 

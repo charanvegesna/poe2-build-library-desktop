@@ -1,0 +1,120 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import type { Store } from '../db.ts'
+
+const WIKI = 'https://www.poe2wiki.net'
+const API = `${WIKI}/w/api.php`
+/** A plain client name. Never put personal details here. */
+const HEADERS = { 'User-Agent': 'poe2-build-library/0.1 (local app)' }
+const HOUR = 3600_000
+const GAP_MS = 350
+
+export interface WikiHit { title: string; itemClass: string | null; rarity: string | null; level: string | null; icon: string | null }
+
+class WikiDown extends Error {}
+
+export function wikiRoutes(app: FastifyInstance, store: Store, fetcher: typeof fetch = fetch) {
+  // One request at a time with a small gap, so the app stays light on the wiki.
+  let queue: Promise<unknown> = Promise.resolve()
+  const inTurn = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = queue.then(fn, fn)
+    queue = run.catch(() => {}).then(() => new Promise((r) => setTimeout(r, GAP_MS)))
+    return run
+  }
+
+  async function api(params: Record<string, string>, ttl: number): Promise<any> {
+    const query = new URLSearchParams({ ...params, format: 'json' }).toString()
+    const hit = store.cached(query)
+    if (hit) return JSON.parse(hit)
+    try {
+      const body = await inTurn(async () => {
+        const res = await fetcher(`${API}?${query}`, { headers: HEADERS, signal: AbortSignal.timeout(12_000) })
+        if (!res.ok || !res.headers.get('content-type')?.includes('json')) throw new WikiDown()
+        return res.text()
+      })
+      const json = JSON.parse(body)
+      if (!json.error) store.cachePut(query, body, ttl)
+      return json
+    } catch {
+      const stale = store.cached(query, true)
+      if (stale) return JSON.parse(stale)
+      throw new WikiDown()
+    }
+  }
+
+  const DOWN = { error: 'The PoE2 wiki could not be reached. Try again in a moment.' }
+  const icon = (file: unknown) =>
+    typeof file === 'string' && file ? `/api/wiki/icon?file=${encodeURIComponent(file.replace(/^File:/, ''))}` : null
+
+  app.get('/api/wiki/search', async (req, reply) => {
+    const { q } = z.object({ q: z.string().trim().min(2).max(80) }).parse(req.query)
+    // Quotes, wildcards and backslashes have meaning in the wiki's query language.
+    const safe = q.replace(/["\\%_]/g, ' ').replace(/\s+/g, ' ').trim()
+    if (!safe) return []
+    try {
+      const [items, pages] = await Promise.all([
+        api({
+          action: 'cargoquery', tables: 'items', limit: '30',
+          fields: 'items._pageName=page,items.name=name,items.class=class,items.rarity=rarity,items.required_level=level,items.inventory_icon=icon',
+          where: `items.name LIKE "%${safe}%" AND items.class != "Cosmetic Item"`,
+        }, 24 * HOUR),
+        api({ action: 'query', list: 'search', srsearch: safe, srlimit: '15', srprop: '' }, 24 * HOUR),
+      ])
+      const hits = new Map<string, WikiHit>()
+      for (const { title: t } of items.cargoquery ?? []) {
+        if (t.page && !hits.has(t.page)) hits.set(t.page, { title: t.page, itemClass: t.class ?? null, rarity: t.rarity ?? null, level: t.level ?? null, icon: icon(t.icon) })
+      }
+      for (const p of pages.query?.search ?? []) {
+        if (!hits.has(p.title)) hits.set(p.title, { title: p.title, itemClass: null, rarity: null, level: null, icon: null })
+      }
+      const l = q.toLowerCase()
+      const rank = (h: WikiHit) => { const t = h.title.toLowerCase(); return (t === l ? 0 : t.startsWith(l) ? 1 : t.includes(l) ? 2 : 3) + (h.itemClass ? 0 : 0.5) }
+      return [...hits.values()].sort((a, b) => rank(a) - rank(b)).slice(0, 30)
+    } catch (e) {
+      if (e instanceof WikiDown) return reply.code(502).send(DOWN)
+      throw e
+    }
+  })
+
+  app.get('/api/wiki/page', async (req, reply) => {
+    const { title } = z.object({ title: z.string().trim().min(1).max(200) }).parse(req.query)
+    try {
+      const r = await api({ action: 'parse', page: title, prop: 'text', redirects: '1', disableeditsection: '1', disabletoc: '1' }, 24 * HOUR)
+      if (!r.parse) return reply.code(404).send({ error: `The wiki has no page called "${title}".` })
+      return { title: r.parse.title, html: r.parse.text['*'], url: `${WIKI}/wiki/${encodeURIComponent(r.parse.title.replace(/ /g, '_'))}` }
+    } catch (e) {
+      if (e instanceof WikiDown) return reply.code(502).send(DOWN)
+      throw e
+    }
+  })
+
+  // Images go through here too, because the wiki's bot check applies to browsers.
+  const images = new Map<string, { type: string; body: Buffer }>()
+  async function image(path: string) {
+    const hit = images.get(path)
+    if (hit) return hit
+    const res = await fetcher(`${WIKI}${path}`, { headers: HEADERS, signal: AbortSignal.timeout(12_000), redirect: 'error' })
+    const type = res.headers.get('content-type') ?? ''
+    if (!res.ok || !/^image\/(png|jpeg|gif|webp)/.test(type)) return null
+    const out = { type, body: Buffer.from(await res.arrayBuffer()) }
+    if (images.size > 500) images.delete(images.keys().next().value!)
+    images.set(path, out)
+    return out
+  }
+  app.get('/api/wiki/image', async (req, reply) => {
+    const { path } = z.object({ path: z.string().regex(/^\/images\/[^?#\\]+$/) }).parse(req.query)
+    if (path.includes('..')) return reply.code(400).send({ error: 'Bad path.' })
+    const img = await image(path).catch(() => null)
+    return img ? reply.header('cache-control', 'max-age=604800').type(img.type).send(img.body) : reply.code(404).send()
+  })
+  app.get('/api/wiki/icon', async (req, reply) => {
+    const { file } = z.object({ file: z.string().min(1).max(200) }).parse(req.query)
+    try {
+      const r = await api({ action: 'query', prop: 'imageinfo', iiprop: 'url', titles: `File:${file}` }, 30 * 24 * HOUR)
+      const url = (Object.values(r.query?.pages ?? {})[0] as any)?.imageinfo?.[0]?.url
+      if (typeof url !== 'string' || !url.startsWith(`${WIKI}/images/`)) return reply.code(404).send()
+      const img = await image(new URL(url).pathname)
+      return img ? reply.header('cache-control', 'max-age=604800').type(img.type).send(img.body) : reply.code(404).send()
+    } catch { return reply.code(404).send() }
+  })
+}

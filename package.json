@@ -1,0 +1,89 @@
+{
+  "name": "poe2-build-library-desktop",
+  "productName": "PoE2 Build Library",
+  "version": "0.1.0",
+  "description": "Save and track Path of Exile 2 build guides",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@fastify/static": "^11.0.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "dompurify": "^3.5.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "fastify": "^5.12.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  },
+  "main": "build/main.cjs",
+  "author": "PoE2 Build Library",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "vite build --config client/vite.config.ts && node scripts/build-main.ts",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:app": "node tests/app/run.ts",
+    "package:linux": "npm run build && electron-builder --linux --publish never",
+    "package:windows": "npm run build && electron-builder --win --publish never",
+    "install:linux": "node scripts/install-linux.ts",
+    "copy-library": "node scripts/copy-library.ts",
+    "update-tree": "node scripts/update-tree.ts"
+  },
+  "build": {
+    "appId": "io.github.poe2buildlibrary.desktop",
+    "productName": "PoE2 Build Library",
+    "directories": {
+      "output": "release",
+      "buildResources": "data"
+    },
+    "files": [
+      "build/**",
+      "client/dist/**",
+      "data/tree.json",
+      "data/icon.png",
+      "data/PathOfBuilding-LICENSE.md",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "icon": "data/icon.png",
+    "npmRebuild": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game",
+      "artifactName": "PoE2-Build-Library-${version}.${ext}",
+      "executableName": "poe2-build-library",
+      "syncDesktopName": true
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "PoE2-Build-Library-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "desktopName": "poe2-build-library.desktop"
+}

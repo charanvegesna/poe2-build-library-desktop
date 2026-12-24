@@ -1,6 +1,7 @@
 /** Converts Path of Building's tree.json into a compact form the canvas can draw. */
 export type NodeKind = 'normal' | 'notable' | 'keystone' | 'jewel' | 'attribute' | 'start' | 'ascStart' | 'mastery'
-export interface TreeNode { id: string; name: string; stats: string[]; x: number; y: number; kind: NodeKind; asc: string | null }
+/** `icon` and `frame` (allocated, not allocated) are names in tree-art.json. Most nodes use the usual frame of their kind. */
+export interface TreeNode { id: string; name: string; stats: string[]; x: number; y: number; kind: NodeKind; asc: string | null; icon: string; frame?: [string, string] }
 /** Straight edge, or an arc around (cx, cy) running clockwise from angle a0 to a1. */
 export interface TreeEdge { a: string; b: string; arc?: { cx: number; cy: number; r: number; a0: number; a1: number } }
 export interface Tree {
@@ -9,7 +10,7 @@ export interface Tree {
   edges: TreeEdge[]
   classes: { name: string; start: string | null; ascendancies: string[] }[]
   /** Ids of selectable options (such as an attribute choice) mapped to the node that offers them. */
-  options: Record<string, { node: string; name: string; stats: string[] }>
+  options: Record<string, { node: string; name: string; stats: string[]; icon: string }>
 }
 
 interface RawNode {
@@ -17,7 +18,8 @@ interface RawNode {
   connections: { id: number; orbit: number }[]; ascendancyName?: string
   isNotable?: boolean; isKeystone?: boolean; isJewelSocket?: boolean; isAttribute?: boolean
   isAscendancyStart?: boolean; isOnlyImage?: boolean; classesStart?: string[]
-  options?: { id?: number; effectId?: number; name: string; stats?: string[] }[]
+  icon?: string; nodeOverlay?: { alloc: string; unalloc: string }
+  options?: { id?: number; effectId?: number; name: string; stats?: string[]; icon?: string }[]
 }
 export interface RawTree {
   tree: string
@@ -29,6 +31,9 @@ export interface RawTree {
 
 /** "[Poison|Poisoned] enemies" -> "Poisoned enemies" */
 export const cleanStat = (s: string): string => s.replace(/\[(?:[^\]|]*\|)?([^\]|]*)\]/g, '$1')
+
+/** Must match the names written by scripts/update-tree-art.py. */
+const artName = (path = '') => path.replace(/^Art\/2DArt\/SkillIcons\//, '').replace(/^art\/textures\/interface\/2d\/2dart\/uiimages\/ingame\//, '').replace(/\.dds$/, '')
 
 function kindOf(n: RawNode): NodeKind {
   if (n.classesStart) return 'start'
@@ -54,11 +59,12 @@ export function buildTree(raw: RawTree): Tree {
       id, name: n.name, stats: (n.stats ?? []).flatMap((s) => cleanStat(s).split('\n')),
       x: Math.round((group.x + Math.sin(angle) * radius) * 10) / 10,
       y: Math.round((group.y - Math.cos(angle) * radius) * 10) / 10,
-      kind: kindOf(n), asc: n.ascendancyName ?? null,
+      kind: kindOf(n), asc: n.ascendancyName ?? null, icon: artName(n.icon),
+      ...(n.nodeOverlay ? { frame: [artName(n.nodeOverlay.alloc), artName(n.nodeOverlay.unalloc)] as [string, string] } : {}),
     }
     nodes.push(node); at.set(id, node)
     for (const o of Array.isArray(n.options) ? n.options : []) {
-      options[String(o.id ?? o.effectId)] = { node: id, name: o.name, stats: (o.stats ?? []).map(cleanStat) }
+      options[String(o.id ?? o.effectId)] = { node: id, name: o.name, stats: (o.stats ?? []).map(cleanStat), icon: artName(o.icon) }
     }
   }
 

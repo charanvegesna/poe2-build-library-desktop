@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
+import { KNOWN_VERSIONS, type GameVersion } from '../../shared/patch.ts'
 import type { Store } from '../db.ts'
 
 const WIKI = 'https://www.poe2wiki.net'
@@ -141,6 +142,19 @@ export function wikiRoutes(app: FastifyInstance, store: Store, fetcher: typeof f
       } catch (e) { if (!(e instanceof WikiDown)) throw e } // pictures are optional
     }
     return Object.fromEntries([...known].flatMap(([n, path]) => (path ? [[n, `/api/wiki/image?path=${encodeURIComponent(path)}`]] : [])))
+  })
+
+  /** Released game versions, newest first, without letter hotfixes such as 1.0.0b. */
+  app.get('/api/game', async () => {
+    const all = new Map(KNOWN_VERSIONS.map((v) => [v.version, v.date]))
+    try {
+      const r = await api({
+        action: 'cargoquery', tables: 'versions', fields: 'versions.version=version,versions.release_date=date',
+        where: 'versions.version NOT RLIKE "[a-z]"', order_by: 'versions.release_date DESC', limit: '50',
+      }, 12 * HOUR)
+      for (const { title: t } of r.cargoquery ?? []) if (/^\d+\.\d+\.\d+$/.test(t.version) && /^\d{4}-\d\d-\d\d/.test(t.date)) all.set(t.version, t.date.slice(0, 10))
+    } catch (e) { if (!(e instanceof WikiDown)) throw e } // the built-in list is good enough
+    return [...all].map(([version, date]): GameVersion => ({ version, date })).sort((a, b) => b.date.localeCompare(a.date))
   })
 
   app.get('/api/wiki/page', async (req, reply) => {

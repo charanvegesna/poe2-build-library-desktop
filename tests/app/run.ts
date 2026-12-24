@@ -133,6 +133,7 @@ async function everythingElse() {
   await p.js(`location.hash='#/build/${id}/changes'`)
   check('changes are listed and the badge clears', await p.until(`document.querySelectorAll('.change-group .removed').length===1&&!document.querySelector('.actions .badge')`), await p.js(`document.querySelector('.actions').innerText+' | '+document.querySelector('.section').innerText`))
 
+  check('a guide from before the current patch is marked outdated', await p.until(`/^Outdated\\./.test(document.querySelector('.note.fresh')?.textContent)`, 3000), await p.js(`document.querySelector('.build-head').innerText`))
   // every section draws something
   const ids: string[] = await p.js(`[...document.querySelectorAll('nav a')].map(a=>a.getAttribute('href'))`)
   const blank: string[] = []
@@ -146,6 +147,7 @@ async function everythingElse() {
   check('hovering equipment shows the item', await p.until(`(()=>{const t=document.querySelector('.item-tip');if(!t||t.querySelector('h4').textContent!==${JSON.stringify(spot.name)})return false;const r=t.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`, 4000), spot)
   await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
   check('the item text goes away again', await p.until(`!document.querySelector('.item-tip')`, 3000))
+  check('tree pictures load', await p.js(`(async()=>{const i=new Image();i.src='/tree-art.webp';await i.decode();const a=await fetch('/tree-art.json').then(r=>r.json());return i.width>1000&&Object.keys(a).length>500})().catch(e=>String(e))`) === true)
   // My gear
   const choose = (selector: string, value: string) => p.js(`(()=>{const s=document.querySelector(${JSON.stringify(selector)});s.value=${JSON.stringify(value)};s.dispatchEvent(new Event('change',{bubbles:true}))})()`)
   const press = (selector: string, start: string) => p.js(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>(b.getAttribute('aria-label')??b.textContent).startsWith(${JSON.stringify(start)})).click()`)

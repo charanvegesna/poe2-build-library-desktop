@@ -54,6 +54,22 @@ describe('access', () => {
   })
 })
 
+describe('game versions', () => {
+  it('reads the wiki’s list, ignores hotfix letters and nonsense, and works without the wiki', async () => {
+    fetcher.mockRejectedValueOnce(new Error('offline'))
+    expect((await call('GET', '/api/game')).json()[0]).toEqual({ version: '1.0.1', date: '2026-12-23' })
+    fetcher.mockImplementation(async () => new Response(JSON.stringify({ cargoquery: [{ title: { version: '1.1.0', date: '2027-04-02 00:00:00' } }, { title: { version: '1.0.2b', date: '2027-01-05 00:00:00' } }, { title: { version: '9.9.9', date: null } }] }), { headers: { 'content-type': 'application/json' } }))
+    const r = (await call('GET', '/api/game')).json()
+    expect(r.slice(0, 2).map((v: { version: string }) => v.version)).toEqual(['1.1.0', '1.0.1'])
+  })
+  it('lists the patch each guide is tagged with, also for guides without one', async () => {
+    const druid = load('druid'), other = load('gemling')
+    druid.doc.tags.data.push({ groupSlug: 'patch', name: '1.0 CoW', slug: '1-0-cow', imageUrl: null })
+    await call('POST', '/api/import', druid); await call('POST', '/api/import', other)
+    expect((await call('GET', '/api/builds')).json().map((b: { patch: string | null }) => b.patch).sort()).toEqual(['1.0 CoW', null])
+  })
+})
+
 describe('my gear', () => {
   it('saves gear next to progress, still accepts old progress, and refuses nonsense', async () => {
     await call('POST', '/api/import', load('druid'))

@@ -3,6 +3,7 @@ import type { BuildSummary } from '../../../shared/types.ts'
 import { api, day } from '../api.ts'
 import type { Importer } from '../importer.ts'
 import { Dialog, Icon } from './bits.tsx'
+import { FreshBadge } from './Fresh.tsx'
 import { ImportBar } from './ImportBar.tsx'
 
 interface Props { open: boolean; onClose: () => void; builds: BuildSummary[]; current: number | null; onOpen: (id: number) => void; onRemoved: (id: number) => void; importer: Importer }
@@ -24,6 +25,7 @@ export function BuildMenu({ open, onClose, builds, current, onOpen, onRemoved, i
               <button className="open" onClick={() => { onOpen(b.id); onClose() }} aria-current={b.id === current}>
                 <Icon src={b.classIcon} size={38} />
                 <span><strong>{b.name}</strong><small>{[b.ascendancy ?? b.className, `updated ${day(b.updatedAt)}`].filter(Boolean).join(', ')}</small></span>
+                <FreshBadge build={b} />
                 {b.hasUnseenChanges && <span className="badge">Changed</span>}
               </button>
               <button className="plain" onClick={() => { setError(''); setRemoving(b) }} aria-label={`Remove ${b.name}`} title="Remove">✕</button>

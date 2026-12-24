@@ -10,6 +10,8 @@ interface Props {
   /** Drawn with a ring: nodes that are new in this stage. */
   fresh?: Set<string>
   notes?: Map<string, string>
+  /** Icons that differ from the node's own, such as the chosen attribute. */
+  icons?: Map<string, string>
   search?: string
   /** The view re-centers on the marked nodes when this value changes. */
   fitKey: string
@@ -17,17 +19,52 @@ interface Props {
   label: string
 }
 
-const RADIUS: Record<TreeNode['kind'], number> = { normal: 34, attribute: 34, notable: 56, keystone: 80, jewel: 56, start: 90, ascStart: 50, mastery: 0 }
+const RADIUS: Record<TreeNode['kind'], number> = { normal: 38, attribute: 38, notable: 60, keystone: 86, jewel: 60, start: 90, ascStart: 50, mastery: 0 }
+/** Allocated notables stay big enough to recognise when zoomed out. In pixels. */
+const LEAST: Partial<Record<TreeNode['kind'], number>> = { notable: 11, keystone: 14, jewel: 9 }
+/** When zoomed out, nodes grow into the space around them, up to this factor, to reach a readable size. */
+const GROW = 1.6, READABLE = 9
+/** The game's frames cover half of a node, so they only appear once the icon inside is still clear. Radius in pixels. */
+const FRAME_FROM = 20
+/** Below this radius in pixels a picture is only a smudge, so a plain dot is drawn. */
+const ART_FROM = 5
+const FRAMES: Partial<Record<TreeNode['kind'], [string, string]>> = {
+  normal: ['PSSkillFrameActive', 'PSSkillFrame'], attribute: ['PSSkillFrameActive', 'PSSkillFrame'], notable: ['NotableFrameAllocated', 'NotableFrameUnallocated'],
+  keystone: ['KeystoneFrameAllocated', 'KeystoneFrameUnallocated'], jewel: ['JewelFrameAllocated', 'JewelFrameUnallocated'],
+}
+/** x, y, width, height, and for frames how much of the width is the hole and the visible edge. */
+type Art = { image: HTMLImageElement; at: Record<string, number[]> }
+let art: Art | null = null
+let loading: Promise<Art> | null = null
+async function loadArt(): Promise<Art> {
+  const image = new Image()
+  image.src = '/tree-art.webp'
+  const [at] = await Promise.all([fetch('/tree-art.json').then((r) => { if (!r.ok) throw new Error('No tree art'); return r.json() as Promise<Art['at']> }), image.decode()])
+  return (art = { image, at })
+}
+/** The tree works without pictures, so it is drawn right away and again once they are there. */
+function useArt(): Art | null {
+  const [a, set] = useState(art)
+  useEffect(() => {
+    let on = true
+    loading ??= loadArt()
+    loading.then((x) => { if (on) set(x) }, () => { loading = null })
+    return () => { on = false }
+  }, [])
+  return a
+}
 const IDLE = '#3d444f', IDLE_LINE = '#2a2f37', FOUND = '#f4f6f8'
 
-export function TreeCanvas({ tree, ascendancy = null, marks, fresh, notes, search = '', fitKey, height, label }: Props) {
+export function TreeCanvas({ tree, ascendancy = null, marks, fresh, notes, icons, search = '', fitKey, height, label }: Props) {
   const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null)
   const view = useRef({ x: 0, y: 0, k: 0.03 })
   const [hover, setHover] = useState<{ node: TreeNode; x: number; y: number } | null>(null)
   const frame = useRef(0)
+  const pictures = useArt()
 
   const { nodes, edges, byId } = useMemo(() => {
-    const nodes = tree.nodes.filter((n) => n.asc === ascendancy && n.kind !== 'mastery')
+    // Bigger nodes come last, so they are drawn on top of small ones when zoomed out.
+    const nodes = tree.nodes.filter((n) => n.asc === ascendancy && n.kind !== 'mastery').sort((a, b) => RADIUS[a.kind] - RADIUS[b.kind])
     const byId = new Map(nodes.map((n) => [n.id, n]))
     return { nodes, byId, edges: tree.edges.filter((e) => byId.has(e.a) && byId.has(e.b)) }
   }, [tree, ascendancy])
@@ -69,26 +106,63 @@ export function TreeCanvas({ tree, ascendancy = null, marks, fresh, notes, searc
     ctx.lineWidth = Math.max(20, 2 / k)
     for (const [c, es] of colored) { ctx.strokeStyle = c; ctx.beginPath(); es.forEach(line); ctx.stroke() }
 
+    ctx.imageSmoothingQuality = 'medium'
+    const picture = (name: string | undefined, n: TreeNode, width: number) => {
+      const p = name ? pictures?.at[name] : undefined
+      if (p) ctx.drawImage(pictures!.image, p[0], p[1], p[2], p[3], n.x - width / 2, n.y - (width * p[3]) / p[2] / 2, width, (width * p[3]) / p[2])
+      return !!p
+    }
+    const drawArt = (n: TreeNode, size: number, m: Mark | undefined) => {
+      if (size * k < FRAME_FROM && n.kind !== 'jewel') {
+        const dim = ctx.globalAlpha
+        if (!m && !found?.has(n.id)) ctx.globalAlpha = dim * 0.5
+        const ok = picture(icons?.get(n.id) ?? n.icon, n, size * 2)
+        ctx.globalAlpha = dim
+        if (!ok) return false
+        ctx.lineWidth = Math.max(size * 0.12, (m ? 2 : 1) / k); ctx.strokeStyle = m?.color ?? IDLE
+        ctx.beginPath(); ctx.arc(n.x, n.y, size, 0, Math.PI * 2); ctx.stroke()
+        return true
+      }
+      const usual = FRAMES[n.kind], names = n.frame && pictures!.at[n.frame[0]] && pictures!.at[n.frame[1]] ? n.frame : usual
+      const name = names?.[m ? 0 : 1], f = name ? pictures!.at[name] : undefined
+      if (!f || !name) return false
+      const width = (size * 2) / f[5]
+      ctx.fillStyle = '#121418'; ctx.beginPath(); ctx.arc(n.x, n.y, size * 0.92, 0, Math.PI * 2); ctx.fill()
+      const dim = ctx.globalAlpha
+      if (!m && !found?.has(n.id)) ctx.globalAlpha = dim * 0.45
+      // Slightly larger than the hole, so no gap shows at the frame's inner edge.
+      if (n.kind !== 'jewel') picture(icons?.get(n.id) ?? n.icon, n, width * f[4] * 1.08)
+      ctx.globalAlpha = dim
+      picture(name, n, width)
+      if (m) { ctx.lineWidth = Math.max(size * 0.09, 1.4 / k); ctx.strokeStyle = m.color; ctx.beginPath(); ctx.arc(n.x, n.y, size + ctx.lineWidth / 2, 0, Math.PI * 2); ctx.stroke() }
+      return true
+    }
+
     for (const n of nodes) {
       if (!seen(n)) continue
       const m = marks.get(n.id), hit = found?.has(n.id)
-      const size = Math.max(RADIUS[n.kind], (m ? 2.6 : hit ? 3 : 0.9) / k)
-      ctx.beginPath()
-      if (n.kind === 'keystone' || n.kind === 'jewel') {
-        const s = size * 1.15
-        if (n.kind === 'jewel') ctx.rect(n.x - s * 0.8, n.y - s * 0.8, s * 1.6, s * 1.6)
-        else { ctx.moveTo(n.x, n.y - s); ctx.lineTo(n.x + s, n.y); ctx.lineTo(n.x, n.y + s); ctx.lineTo(n.x - s, n.y); ctx.closePath() }
-      } else ctx.arc(n.x, n.y, size, 0, Math.PI * 2)
+      const hasIcon = pictures && !/start/i.test(n.kind), dot = Math.max(RADIUS[n.kind], (m ? 2.6 : hit ? 3 : 0.9) / k)
+      const large = hasIcon ? Math.max(dot, Math.min(RADIUS[n.kind] * GROW, READABLE / k), m ? (LEAST[n.kind] ?? 0) / k : 0) : 0
+      const drawn = large * k >= ART_FROM
       ctx.globalAlpha = found && !hit ? 0.35 : 1
-      ctx.fillStyle = m?.color ?? (hit ? FOUND : n.kind === 'start' ? '#59616d' : IDLE)
-      ctx.fill()
+      const pictured = drawn && drawArt(n, large, m), size = pictured ? large : dot
+      if (!pictured) {
+        ctx.beginPath()
+        if (n.kind === 'keystone' || n.kind === 'jewel') {
+          const s = size * 1.15
+          if (n.kind === 'jewel') ctx.rect(n.x - s * 0.8, n.y - s * 0.8, s * 1.6, s * 1.6)
+          else { ctx.moveTo(n.x, n.y - s); ctx.lineTo(n.x + s, n.y); ctx.lineTo(n.x, n.y + s); ctx.lineTo(n.x - s, n.y); ctx.closePath() }
+        } else ctx.arc(n.x, n.y, size, 0, Math.PI * 2)
+        ctx.fillStyle = m?.color ?? (hit ? FOUND : n.kind === 'start' ? '#59616d' : IDLE)
+        ctx.fill()
+      }
       if (hit || fresh?.has(n.id)) {
         ctx.lineWidth = Math.max(12, 1.6 / k); ctx.strokeStyle = FOUND
         ctx.beginPath(); ctx.arc(n.x, n.y, size + Math.max(18, 2.5 / k), 0, Math.PI * 2); ctx.stroke()
       }
       ctx.globalAlpha = 1
     }
-  }, [nodes, edges, byId, marks, fresh, found])
+  }, [nodes, edges, byId, marks, fresh, found, icons, pictures])
 
   const draw = useCallback(() => { cancelAnimationFrame(frame.current); frame.current = requestAnimationFrame(paint) }, [paint])
 
@@ -152,7 +226,7 @@ export function TreeCanvas({ tree, ascendancy = null, marks, fresh, notes, searc
     let best: TreeNode | null = null, dist = Infinity
     for (const n of nodes) {
       const d = Math.hypot(n.x - x, n.y - y)
-      if (d < dist && d < Math.max(RADIUS[n.kind] * 1.3, 9 / v.k)) { best = n; dist = d }
+      if (d < dist && d < Math.max(RADIUS[n.kind] * 1.1, 9 / v.k)) { best = n; dist = d }
     }
     setHover((h) => (best ? (h?.node === best ? h : { node: best, x: px, y: py }) : null))
   }

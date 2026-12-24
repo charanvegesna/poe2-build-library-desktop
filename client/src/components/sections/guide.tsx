@@ -72,20 +72,21 @@ export function SkillTree() {
   const [search, setSearch] = useState('')
   const known = useMemo(() => new Set(tree?.nodes.map((n) => n.id)), [tree])
   const view = useMemo(() => {
-    const t = stage.tree, marks = new Map<string, Mark>(), notes = new Map<string, string>()
+    const t = stage.tree, marks = new Map<string, Mark>(), notes = new Map<string, string>(), icons = new Map<string, string>()
     // A choice (such as which implant to take) is stored under its own id; show it on the node that offers it.
-    const at = (id: string) => { const o = tree?.options[id]; if (o) notes.set(o.node, `Choose ${o.name}: ${o.stats.join(', ')}`); return o?.node ?? id }
+    const at = (id: string) => { const o = tree?.options[id]; if (o) { notes.set(o.node, `Choose ${o.name}: ${o.stats.join(', ')}`); icons.set(o.node, o.icon) } return o?.node ?? id }
     const put = (ids: string[], color: string, label: string) => ids.forEach((id) => marks.set(at(id), { color, label }))
     put(t.set3, SET3, 'Weapon set 3'); put(t.set2, SET2, 'Weapon set 2'); put(t.set1, SET1, 'Weapon set 1')
     for (const id of t.set1) if (t.set2.includes(id)) marks.set(at(id), { color: MAIN, label: 'Both weapon sets' })
     put(t.main, MAIN, 'Allocated'); put(t.ascendancy, MAIN, 'Allocated')
+    for (const [id, a] of Object.entries(t.attributeChoice)) { const picture = { str: 'passives/plusstrength', dex: 'passives/plusdexterity', int: 'passives/plusintelligence' }[a]; if (picture) icons.set(id, picture) }
     for (const [id, a] of Object.entries(t.attributeChoice)) if (!notes.has(id)) notes.set(id, a === 'any' ? 'Any attribute' : `Choose ${{ str: 'Strength', dex: 'Dexterity', int: 'Intelligence' }[a] ?? a}`)
     const all = (s: typeof stage) => [...s.tree.main, ...s.tree.set1, ...s.tree.set2, ...s.tree.ascendancy]
     const before = new Set(previous ? all(previous) : [])
-    return { marks, notes, fresh: new Set(previous && before.size ? all(stage).filter((id) => !before.has(id)).map(at) : []) }
+    return { marks, notes, icons, fresh: new Set(previous && before.size ? all(stage).filter((id) => !before.has(id)).map(at) : []) }
   }, [stage, previous, tree])
   if (!tree) return <p className="status"><span className="spin" />Loading the passive tree…</p>
-  const missing = [...new Set([...stage.tree.main, ...stage.tree.set1, ...stage.tree.set2, ...stage.tree.ascendancy])].filter((id) => !known.has(id) && !tree.options[id])
+  const missing = [...new Set([...stage.tree.main, ...stage.tree.set1, ...stage.tree.set2, ...stage.tree.set3, ...stage.tree.ascendancy])].filter((id) => !known.has(id) && !tree.options[id])
   const t = stage.tree, asc = detail.build.ascendancy
   const hasAsc = asc && tree.nodes.some((n) => n.asc === asc)
   if (!view.marks.size) return <p className="dim">This stage has no passive tree. Pick another stage above.</p>
@@ -95,6 +96,7 @@ export function SkillTree() {
         <span style={{ color: MAIN }}>● {t.main.length} passives</span>
         {!!t.set1.length && <span style={{ color: SET1 }}>● {t.set1.length} for weapon set 1</span>}
         {!!t.set2.length && <span style={{ color: SET2 }}>● {t.set2.length} for weapon set 2</span>}
+        {!!t.set3.length && <span style={{ color: SET3 }}>● {t.set3.length} for weapon set 3</span>}
         {!!view.fresh.size && <span>◯ {view.fresh.size} new since {previous!.title}</span>}
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find nodes by name or stat" aria-label="Find passive nodes" />
       </div>

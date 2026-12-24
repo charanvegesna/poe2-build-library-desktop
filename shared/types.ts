@@ -97,6 +97,8 @@ export interface BuildSummary {
   className: string | null; ascendancy: string | null; classIcon: string | null
   updatedAt: string | null; lastCheckedAt: string; importedAt: string
   snapshotCount: number; hasUnseenChanges: boolean
+  /** The game patch the guide is tagged with, such as "1.0 CoW". */
+  patch: string | null
 }
 export interface SnapshotInfo { id: number; revision: number | null; updatedAt: string | null; capturedAt: string }
 

@@ -6,6 +6,7 @@ import { api, day, moment, type BuildDetail } from './api.ts'
 import { BuildContext, WikiContext, type Ctx } from './ctx.tsx'
 import { useImporter } from './importer.ts'
 import { BuildMenu } from './components/BuildMenu.tsx'
+import { FreshBadge, FreshNote, FreshText } from './components/Fresh.tsx'
 import { ImportBar, ImportStatus } from './components/ImportBar.tsx'
 import { Icon } from './components/bits.tsx'
 import { WikiPanel, WikiSearch } from './components/Wiki.tsx'
@@ -108,7 +109,7 @@ function Home({ builds, importer }: { builds: BuildSummary[] | null; importer: R
       <p>Paste a Mobalytics PoE2 guide. It is loaded in the background and split into tree, gems, leveling and gear.</p>
       <ImportBar importer={importer} />
       {!!builds?.length && <><h2>Saved builds</h2><ul className="shelf">{builds.map((b) => (
-        <li key={b.id}><a href={`#/build/${b.id}`}><Icon src={b.classIcon} size={48} /><span><strong>{b.name}</strong><small>{b.ascendancy ?? b.className} by {b.author}</small><small>Updated {day(b.updatedAt)}</small></span>{b.hasUnseenChanges && <span className="badge">Changed</span>}</a></li>
+        <li key={b.id}><a href={`#/build/${b.id}`}><Icon src={b.classIcon} size={48} /><span><strong>{b.name}</strong><small>{b.ascendancy ?? b.className} by {b.author}</small><small>Updated {day(b.updatedAt)}</small></span><FreshBadge build={b} />{b.hasUnseenChanges && <span className="badge">Changed</span>}</a></li>
       ))}</ul></>}
     </div>
   )
@@ -153,13 +154,14 @@ function BuildView({ detail: loaded, builds, tree, section, stageId, setStageId,
         <div>
           <h1>{build.name}</h1>
           <p>{[build.ascendancy, build.className].filter(Boolean).join(' ')} by {build.author.name}{build.tags.length ? <span className="tags">{build.tags.map((t) => <span key={t}>{t}</span>)}</span> : null}</p>
-          <p className="dim">Updated on {day(build.updatedAt)}. Last checked {moment(summary.lastCheckedAt)}. <a href={build.url} target="_blank" rel="noreferrer noopener">Original guide</a></p>
+          <p className="dim">Updated on {day(build.updatedAt)}.<FreshText build={summary} /> Last checked {moment(summary.lastCheckedAt)}. <a href={build.url} target="_blank" rel="noreferrer noopener">Original guide</a></p>
         </div>
         <div className="actions">
           <button className="primary" onClick={() => importer.start(build.url)} disabled={importer.state.phase === 'working'}>Check for update</button>
           {summary.hasUnseenChanges && <a className="badge" href={`#/build/${summary.id}/changes`}>See what changed</a>}
         </div>
       </div>
+      <FreshNote build={summary} />
       {mine && <ImportStatus importer={importer} />}
       {saveError && <p className="status bad" role="alert">{saveError}</p>}
       {!!build.warnings.length && <details className="note"><summary>Some parts of this guide could not be read</summary><ul>{build.warnings.map((w) => <li key={w}>{w}</li>)}</ul></details>}

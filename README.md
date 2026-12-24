@@ -23,6 +23,7 @@ npm run install:linux     # adds it to your app launcher, no root needed
 - **Browse guides** opens Mobalytics inside the app. Press **Save this build** (Ctrl+S) on a guide you like.
 - **If Mobalytics shows a "Just a moment" check** for longer than 30 seconds, its window appears. Finish the check there and the import continues.
 - **Updates:** choose **Check for update**, or visit a saved guide in the Browse guides window. Differences appear under **Changes**.
+- **Outdated guides** are marked in your list and at the top of the build. The app compares the guide's patch and last edit with the game's release dates, which it reads from the PoE2 wiki.
 - **Saved builds** are behind the menu button at the top left.
 - **Equipment** is laid out like the game's inventory. Hover over an item for its details, click it for its wiki page, or use its corner icons to tick it off or find it on the trade site.
 - **My gear** compares what you wear with your guide. Your items are saved with the build.
@@ -55,10 +56,11 @@ To start with the builds from the web app, before saving anything here: `npm run
 | `npm run test:app` | Runs the real app against a local stand-in for Mobalytics, with a temporary library. Needs `openssl`, opens windows and uses the clipboard |
 | `npm run typecheck` | Type check |
 | `npm run update-tree -- 1_0` | Download passive tree data for a game version |
+| `python3 -I scripts/update-tree-art.py 1_0` | Download and pack the passive tree's pictures. Run it after `update-tree`. Needs Python 3.14 and Pillow |
 | `npm run update-items` | Download bases, modifiers, uniques and runes. Run it after a game update |
 
 `main/` is the desktop side: `library.ts` serves the pages and API at `app://library`, and `guide.ts` handles the Mobalytics windows. If Mobalytics changes its page format, look at `shared/normalize.ts` and `main/capture.ts`.
 
 ## Credits
 
-Passive tree and item data come from [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2); its license is in `data/PathOfBuilding-LICENSE.md`. Wiki content comes from the [PoE2 Wiki](https://www.poe2wiki.net) under CC BY-NC-SA 3.0. Guides belong to their authors, so keep your copies personal. Not affiliated with Grinding Gear Games or Mobalytics.
+Passive tree and item data, and the tree's pictures, come from [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2); its license is in `data/PathOfBuilding-LICENSE.md`. Wiki content comes from the [PoE2 Wiki](https://www.poe2wiki.net) under CC BY-NC-SA 3.0. Guides belong to their authors, so keep your copies personal. Not affiliated with Grinding Gear Games or Mobalytics.

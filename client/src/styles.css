@@ -23,6 +23,7 @@ textarea { width: 100%; resize: vertical; line-height: 1.6; }
 .row { display: flex; gap: .6rem; align-items: center; } .row > input { flex: 1; } .wrap { flex-wrap: wrap; } .end { justify-content: flex-end; }
 .icon { border-radius: 4px; object-fit: contain; flex: none; } .icon.blank { display: inline-block; background: var(--raised); }
 .badge { background: var(--gold); color: #1c1608; font-size: .75rem; font-weight: 600; padding: .08rem .45rem; border-radius: 4px; text-decoration: none; white-space: nowrap; }
+.shelf .badge + .badge, .builds .open > .badge + .badge { margin-left: 0; } .badge { flex: none; } .badge.fresh-old { background: #d9604c; color: #fff; } .badge.fresh-maybe { background: #b5762e; color: #fff; } .badge.fresh-behind { background: var(--raised); color: var(--dim); } .note.fresh { margin: 0 0 1.1rem; } .note.fresh-old { border-color: #d9604c; } .note.fresh-maybe { border-color: #b5762e; }
 .note { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: .6rem .85rem; }
 .status { display: flex; align-items: center; gap: .6rem; } .bad { color: #f0988c; } .good { color: var(--green); }
 .spin { width: 1em; height: 1em; border: 2px solid var(--line); border-top-color: var(--gold); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }

@@ -13,6 +13,7 @@ function fingerprint(b: Build): string {
 export class Store {
   private db: DatabaseSync
   private cache = new Map<number, Build>()
+  private patches = new Map<number, string | null>()
 
   constructor(path: string) {
     this.db = new DatabaseSync(path)
@@ -47,8 +48,17 @@ export class Store {
       id: Number(r.id), url: String(r.url), name: String(r.name), author: String(r.author),
       className: r.class_name as string | null, ascendancy: r.ascendancy as string | null, classIcon: r.class_icon as string | null,
       updatedAt: r.updated_at as string | null, lastCheckedAt: String(r.last_checked_at), importedAt: String(r.imported_at),
-      snapshotCount: Number(r.n), hasUnseenChanges: Number(r.latest) > Number(r.seen_snapshot),
+      snapshotCount: Number(r.n), hasUnseenChanges: Number(r.latest) > Number(r.seen_snapshot), patch: this.patch(Number(r.latest)),
     }))
+  }
+  /** Read from the stored capture, so it also works for builds saved before the app knew about patches. */
+  private patch(snapshotId: number): string | null {
+    if (!this.patches.has(snapshotId)) {
+      const r = this.row(`SELECT json_extract(t.value, '$.name') AS name FROM snapshots s, json_each(s.raw, '$.doc.tags.data') t
+        WHERE s.id = ? AND t.type = 'object' AND json_extract(t.value, '$.groupSlug') = 'patch'`, snapshotId)
+      this.patches.set(snapshotId, typeof r?.name === 'string' ? r.name.slice(0, 60) : null)
+    }
+    return this.patches.get(snapshotId)!
   }
 
   idForUrl(url: string): number | null {

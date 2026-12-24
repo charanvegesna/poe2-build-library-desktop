@@ -62,7 +62,7 @@ class App {
   constructor(name: string) { this.dir = join(temp, name) }
   async start() {
     this.port = await freePort()
-    const args = [`--user-data-dir=${this.dir}`, `--remote-debugging-port=${this.port}`, '--remote-allow-origins=*', '--ignore-certificate-errors', `--host-resolver-rules=MAP mobalytics.gg:443 127.0.0.1:${port}, MAP cdn.mobalytics.gg ~NOTFOUND`]
+    const args = [`--user-data-dir=${this.dir}`, `--remote-debugging-port=${this.port}`, '--remote-allow-origins=*', '--ignore-certificate-errors', `--host-resolver-rules=MAP mobalytics.gg:443 127.0.0.1:${port}, MAP cdn.mobalytics.gg ~NOTFOUND`, ...(process.env.APP_ARGS?.split(' ') ?? [])]
     const command = packaged ?? String((await import('electron')).default)
     this.child = spawn(command, packaged ? args : [root, ...args], { stdio: ['ignore', 'pipe', 'pipe'] })
     for (const s of [this.child.stdout!, this.child.stderr!]) s.on('data', (d) => { this.log += d })
@@ -157,6 +157,12 @@ async function everythingElse() {
   await p.js(`document.querySelector('.browse').click()`)
   const bar = await app.page('app://library/browse.html'), site1 = await app.page('https://mobalytics.gg/poe-2/builds')
   check('Browse guides opens with Save off', !!bar && !!site1 && await bar.until(`!!document.querySelector('.where')?.textContent&&document.querySelector('.browse-bar .primary').disabled`))
+  // The address must arrive even when the toolbar is slower to start than the page below it.
+  await bar!.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+  let unfilled = 0
+  for (let i = 0; i < 8; i++) { await bar!.send('Page.reload'); await sleep(150); if (!await bar!.until(`!!document.querySelector('.where')?.textContent`, 1500)) unfilled++ }
+  await bar!.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+  check('a slow toolbar still gets the address', unfilled === 0, `${unfilled} of 8 stayed blank`)
   const visit = async (g: string) => { await site1!.js(`location.href='https://${link(g)}'`).catch(() => {}); await bar!.until(`document.querySelector('.where').textContent.endsWith('/${g}')`) }
   await visit('fresh'); await sleep(800)
   check('visiting an unsaved guide sends nothing', (await list(p)).length === 1)

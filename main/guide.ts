@@ -159,6 +159,7 @@ export class Browser {
     if (action === 'forward') wc.navigationHistory.goForward()
     if (action === 'reload') wc.reload()
     if (action === 'save') void this.save()
+    if (action === 'ready') this.push()
   }
 
   private push() {

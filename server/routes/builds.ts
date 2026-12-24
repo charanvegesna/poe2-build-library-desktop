@@ -16,9 +16,17 @@ const CaptureBody = z.object({
     author: z.object({ name: z.string().nullish(), links: z.array(Obj).nullish() }).nullish(),
   }),
 })
+const Attribute = z.number().int().min(0).max(5000).nullable(), Percent = z.number().min(-500).max(500)
+const ItemTexts = z.record(z.string().max(40), z.string().max(8000)).refine((r) => Object.keys(r).length <= 60)
 const ProgressBody = z.object({
   stageId: z.string().max(200).nullable(), level: z.number().int().min(1).max(100).nullable(),
   done: z.array(z.string().max(300)).max(5000),
+  gear: ItemTexts.optional(), act: z.number().int().min(1).max(7).optional(),
+  attributes: z.object({ str: Attribute, dex: Attribute, int: Attribute }).optional(),
+  resist: z.object({
+    picks: z.record(z.string().max(40), z.enum(['mine', 'guide', 'try', 'none'])), tries: ItemTexts, passives: z.boolean(), set: z.enum(['set1', 'set2', 'set3']),
+    extra: z.object({ fire: Percent, cold: Percent, lightning: Percent, chaos: Percent }),
+  }).optional(),
 })
 
 export function buildRoutes(app: FastifyInstance, store: Store, nodeName: (id: string) => string) {

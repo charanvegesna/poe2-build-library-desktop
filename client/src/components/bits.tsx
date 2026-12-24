@@ -43,7 +43,7 @@ export function Dialog({ open, onClose, className, label, children }: { open: bo
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current!
-    if (open && !d.open) d.showModal()
+    if (open && !d.open) { d.showModal(); d.querySelector<HTMLElement>('[data-start]')?.focus() }
     if (!open && d.open) d.close()
   }, [open])
   return (

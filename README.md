@@ -25,6 +25,10 @@ npm run install:linux     # adds it to your app launcher, no root needed
 - **Updates:** choose **Check for update**, or visit a saved guide in the Browse guides window. Differences appear under **Changes**.
 - **Saved builds** are behind the menu button at the top left.
 - **Equipment** is laid out like the game's inventory. Hover over an item for its details, click it for its wiki page, or use its corner icons to tick it off or find it on the trade site.
+- **My gear** compares what you wear with your guide. Your items are saved with the build.
+  - **Upgrades:** enter your level, click a slot and paste an item copied in the game with Ctrl+C, or build it by hand. You get the best bases and uniques you can wear now.
+  - **Resistances:** pick your item, the guide's or one you are considering for each slot. The totals include the act penalty, ticked quest rewards, runes and the guide's passives.
+  - **Stats to look for:** what the guide wants on each slot, with the best tier you can wear at your level.
 - **Wiki:** use the search box, or click any underlined gem or item name.
 
 ## Your library
@@ -37,6 +41,8 @@ To start with the builds from the web app, before saving anything here: `npm run
 
 - Changes can only be shown from your first import onward.
 - "Path order" is the order passives are stored in the guide. It is always connected, but the author may suggest a different priority.
+- Items can only be pasted from the English version of the game.
+- The damage shown for a weapon is the weapon's own, not your character's.
 - Atlas choices are stored as numbers only, so the app links to the original guide for their layout.
 - The app opens no network port. Mobalytics pages run in their own sandboxed session and cannot reach your library.
 
@@ -49,9 +55,10 @@ To start with the builds from the web app, before saving anything here: `npm run
 | `npm run test:app` | Runs the real app against a local stand-in for Mobalytics, with a temporary library. Needs `openssl`, opens windows and uses the clipboard |
 | `npm run typecheck` | Type check |
 | `npm run update-tree -- 1_0` | Download passive tree data for a game version |
+| `npm run update-items` | Download bases, modifiers, uniques and runes. Run it after a game update |
 
 `main/` is the desktop side: `library.ts` serves the pages and API at `app://library`, and `guide.ts` handles the Mobalytics windows. If Mobalytics changes its page format, look at `shared/normalize.ts` and `main/capture.ts`.
 
 ## Credits
 
-Passive tree data comes from [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2); its license is in `data/PathOfBuilding-LICENSE.md`. Wiki content comes from the [PoE2 Wiki](https://www.poe2wiki.net) under CC BY-NC-SA 3.0. Guides belong to their authors, so keep your copies personal. Not affiliated with Grinding Gear Games or Mobalytics.
+Passive tree and item data come from [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2); its license is in `data/PathOfBuilding-LICENSE.md`. Wiki content comes from the [PoE2 Wiki](https://www.poe2wiki.net) under CC BY-NC-SA 3.0. Guides belong to their authors, so keep your copies personal. Not affiliated with Grinding Gear Games or Mobalytics.

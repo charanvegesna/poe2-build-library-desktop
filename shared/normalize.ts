@@ -89,7 +89,7 @@ const SLOT_LABELS: Record<string, string> = {
   flask1: 'Life flask', flask2: 'Mana flask',
 }
 const SLOT_ORDER = Object.keys(SLOT_LABELS)
-const slotLabel = (k: string) =>
+export const slotLabel = (k: string) =>
   SLOT_LABELS[k] ?? titleize(k.replace(/([a-z])([A-Z0-9])/g, '$1-$2').toLowerCase())
 
 /** Guides made with Path of Building can carry its markup: "{tags:defences}{range:0.5}+10 to Armour". */

@@ -1,4 +1,5 @@
 import type { Build, BuildSummary, ChangeGroup, Progress, SnapshotInfo } from '../../shared/types.ts'
+import type { ItemData } from '../../shared/items.ts'
 import type { Tree } from '../../shared/tree.ts'
 
 export interface BuildDetail { summary: BuildSummary; build: Build; snapshots: SnapshotInfo[]; progress: Progress; notes: string }
@@ -32,7 +33,9 @@ export const api = {
   saveProgress: (id: number, p: Progress) => call('PUT', `/builds/${id}/progress`, p),
   saveNotes: (id: number, body: string) => call('PUT', `/builds/${id}/notes`, { body }),
   tree: () => call<Tree>('GET', '/tree'),
+  items: () => call<ItemData>('GET', '/items'),
   wikiSearch: (text: string, signal?: AbortSignal) => call<WikiHit[]>('GET', `/wiki/search?q=${q(text)}`, undefined, signal),
+  wikiIcons: (names: string, signal?: AbortSignal) => call<Record<string, string>>('GET', `/wiki/icons?names=${encodeURIComponent(names)}`, undefined, signal),
   wikiItems: (names: string, signal?: AbortSignal) => call<Record<string, ItemFacts>>('GET', `/wiki/items?names=${q(names)}`, undefined, signal),
   wikiPage: (title: string, signal?: AbortSignal) => call<WikiPage>('GET', `/wiki/page?title=${q(title)}`, undefined, signal),
 }

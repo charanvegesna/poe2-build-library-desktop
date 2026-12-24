@@ -34,11 +34,18 @@ export function orderStages<T extends { title: string }>(stages: T[]): T[] {
   groups.sort((a, b) => a.rank - b.rank)
   return [...lead.filter(belongsFirst), ...groups.flatMap((g) => g.stages), ...stages.slice(last + 1), ...lead.filter((s) => !belongsFirst(s))]
 }
+/** First monster level of acts 1 to 6 and of the endgame, from the wiki's list of areas. */
+export const ACT_STARTS = [1, 16, 33, 46, 54, 61, 65]
+/** The level a stage is meant to start at. Besides "Level 16-50" it reads "23+ Unarmed", "Act 3-6" and "Early Endgame". */
+export function stageStart(title: string): number | null {
+  const plus = /^\s*(\d{1,2})\s*\+(?!\s*(?:div|ex|mirror))/i.exec(title), act = actOf(title)
+  return stageLevels(title)?.[0] ?? (plus ? Number(plus[1]) : null) ?? (act ? ACT_STARTS[act - 1] : null) ?? (/\bend\s?-?game\b|\bmaps?\b|\bmapping\b/i.test(title) ? 65 : null)
+}
 export function stageForLevel(build: Build, level: number): Stage | null {
   let best: Stage | null = null, start = -1
   for (const s of build.stages) {
-    const r = stageLevels(s.title)
-    if (r && level >= r[0] && r[0] > start) { best = s; start = r[0] }
+    const from = stageStart(s.title)
+    if (from !== null && level >= from && from > start) { best = s; start = from }
   }
   return best
 }

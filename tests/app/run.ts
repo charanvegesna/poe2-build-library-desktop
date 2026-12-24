@@ -45,7 +45,9 @@ const freePort = () => new Promise<number>((r) => { const s = tcp().listen(0, '1
 class Page {
   private n = 0; private waiting = new Map<number, (m: any) => void>()
   private ws: WebSocket
-  private constructor(ws: WebSocket) { this.ws = ws; ws.onmessage = (e) => { const m = JSON.parse(String(e.data)); this.waiting.get(m.id)?.(m); this.waiting.delete(m.id) } }
+  private constructor(ws: WebSocket) { this.ws = ws; ws.onmessage = (e) => { const m = JSON.parse(String(e.data)); this.waiting.get(m.id)?.(m); this.waiting.delete(m.id) }
+    ws.onclose = () => { for (const done of this.waiting.values()) done({}); this.waiting.clear() } // the app may quit before it answers
+  }
   static open = (url: string) => new Promise<Page>((ok, no) => { const ws = new WebSocket(url); ws.onopen = () => ok(new Page(ws)); ws.onerror = () => no(new Error('no connection')) })
   send = (method: string, params = {}) => new Promise<any>((ok) => { const id = ++this.n; this.waiting.set(id, ok); this.ws.send(JSON.stringify({ id, method, params })) })
   async js(expression: string): Promise<any> {
@@ -144,6 +146,28 @@ async function everythingElse() {
   check('hovering equipment shows the item', await p.until(`(()=>{const t=document.querySelector('.item-tip');if(!t||t.querySelector('h4').textContent!==${JSON.stringify(spot.name)})return false;const r=t.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`, 4000), spot)
   await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
   check('the item text goes away again', await p.until(`!document.querySelector('.item-tip')`, 3000))
+  // My gear
+  const choose = (selector: string, value: string) => p.js(`(()=>{const s=document.querySelector(${JSON.stringify(selector)});s.value=${JSON.stringify(value)};s.dispatchEvent(new Event('change',{bubbles:true}))})()`)
+  const press = (selector: string, start: string) => p.js(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>(b.getAttribute('aria-label')??b.textContent).startsWith(${JSON.stringify(start)})).click()`)
+  const boots = 'Item Class: Boots\nRarity: Rare\nDusk Step\nBound Sandals\n--------\nRequires: Level 50\n--------\nItem Level: 60\n--------\n25% increased Movement Speed\n+28% to Fire Resistance'
+  await p.js(`location.hash='#/build/${id}/upgrades'`); await p.until(`!!document.querySelector('.mygear')`)
+  await p.type('#my-level', '52'); await press('.board button', 'Boots')
+  check('recommends things to wear for the level', await p.until(`/Boots/.test(document.querySelector('.advice h3').textContent)&&document.querySelectorAll('.advice .recs li').length>3`), await p.js(`document.querySelector('.advice')?.innerText`))
+  await press('.advice button', 'Add what you wear'); await p.until(`!!document.querySelector('#item-text')`)
+  await p.type('#item-text', 'Rarity: Normal\nIron Ring\n--------\nItem Level: 3')
+  check('an item for another slot is refused', await p.until(`/does not fit the boots slot/.test(document.querySelector('.editor [role=alert]')?.textContent)&&document.querySelector('.editor .end .primary').disabled`, 3000))
+  await p.type('#item-text', boots); await p.until(`!document.querySelector('.editor .end .primary').disabled`); await press('.editor button', 'Save item')
+  check('a pasted item appears on the board', await p.until(`!document.querySelector('.editor')&&/Dusk Step/.test(document.querySelector('.board .slot-item')?.getAttribute('aria-label'))&&/Dusk Step/.test(document.querySelector('.wear')?.textContent)`, 4000))
+  await p.js(`location.hash='#/build/${id}/resists'`); await p.until(`!!document.querySelector('.resists')`)
+  const fire = `document.querySelector('.resist-table tfoot td:nth-child(3)').textContent`, pick = `select[aria-label="Item for Boots"]`
+  const extra = await p.js(`(()=>{const c=[...document.querySelectorAll('.resist-table tbody tr')].find(r=>r.cells[0].textContent==='Passives').cells[2].textContent;return Number(c)||0})()`)
+  const shows = (n: number) => p.until(`${fire}===${JSON.stringify(`${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}%`)}`, 3000)
+  await choose('#my-act', '4'); check('resistances count my item and the act', await shows(28 - 30 + extra), await p.js(fire))
+  await choose(pick, 'none'); check('taking the item out changes the total', await shows(-30 + extra), await p.js(fire))
+  await choose(pick, 'mine'); await choose('#my-act', '1'); check('changing the act changes the total', await shows(28 + extra), await p.js(fire))
+  await p.js(`location.hash='#/build/${id}/stats'`)
+  check('stats to look for mark what I have', await p.until(`/You have 25% increased Movement Speed/.test(document.querySelector('.section').innerText)`, 4000), await p.js(`document.querySelector('.section').innerText.slice(0,600)`))
+
   await p.js(`location.hash='#/build/${id}/resources'`); await p.until(`!!document.querySelector('.section input[readonly]')`)
   await p.js(`document.querySelector('.section .row button').click()`)
   check('copy buttons work', await p.until(`/copied\\./.test(document.querySelector('.section').innerText)`, 3000), await p.js(`document.querySelector('.section').innerText`))
@@ -191,6 +215,7 @@ async function everythingElse() {
   p = await app.start()
   const kept = await p.js(`fetch('/api/builds/${id}').then(r=>r.json())`)
   check('builds, ticks and notes survive a restart', (await list(p)).length === 3 && kept.notes === 'buy boots' && kept.progress.done.length === 1, JSON.stringify({ builds: (await list(p)).map((b: any) => [b.id, b.name]), notes: kept.notes, progress: kept.progress }))
+  check('my gear survives a restart', kept.progress.gear?.boots === boots && kept.progress.act === 1 && kept.progress.level === 52 && kept.progress.resist?.picks.boots === 'mine', JSON.stringify(kept.progress))
   await p.js(`document.querySelector('.burger').click()`); await p.until(`!!document.querySelector('.builds .plain')`)
   await p.js(`document.querySelector('.builds .plain').click()`)
   check('removing asks first', await p.until(`/can’t be undone/.test(document.querySelector('.confirm')?.textContent)`))

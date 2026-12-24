@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { keys, stageForLevel, stageLevels, stageNeeds, withoutStarts, type Need } from '../../../../shared/plan.ts'
+import { keys, stageForLevel, stageStart, stageNeeds, withoutStarts, type Need } from '../../../../shared/plan.ts'
 import type { Build, Stage } from '../../../../shared/types.ts'
 import { api } from '../../api.ts'
 import { useBuild } from '../../ctx.tsx'
@@ -16,7 +16,7 @@ export function MyProgress() {
   const needs = stageNeeds(stage)
   const path = [...stage.tree.main, ...stage.tree.ascendancy]
   const nextPassives = path.filter((id) => !has(keys.passive(id)))
-  const leveled = build.stages.some((s) => stageLevels(s.title))
+  const leveled = build.stages.some((s) => stageStart(s.title) !== null)
   const quests = build.quests.filter((q) => !has(keys.quest(q.slug)))
   return (
     <>

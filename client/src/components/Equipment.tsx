@@ -1,9 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { readableAffix, titleize } from '../../../shared/normalize.ts'
+import { readableAffix, slotLabel, titleize } from '../../../shared/normalize.ts'
+import { baseSlot, tierLabel } from '../../../shared/items.ts'
 import { keys } from '../../../shared/plan.ts'
 import type { GearSlot, Item, Stage } from '../../../shared/types.ts'
 import { api, type ItemFacts } from '../api.ts'
 import { useBuild, useWiki } from '../ctx.tsx'
+import { useItems } from '../items.ts'
 import { Tick } from './bits.tsx'
 
 /** The game's layout, drawn on a 568 x 536 board: left, top, width, height. */
@@ -22,11 +24,10 @@ const place = (p: readonly [number, number, number, number]) =>
 /** The guide only says whether an item is unique. Flasks and charms can't be rare in the game. */
 const rarity = (i: Item) => (i.unique ? 'unique' : i.itemClass === 'rune' ? 'normal' : /flask/.test(i.itemClass ?? '') ? 'magic' : 'rare')
 const CLASS: Record<string, string> = { warstaff: 'Quarterstaff', utilityflask: 'Charm', lifeflask: 'Life flask', manaflask: 'Mana flask' }
-const baseSlot = (slot: string) => slot.split('.')[0]
 
 /** Requirements and modifiers the guide leaves out. Without a connection the items simply show less. */
-export function useItemFacts(items: Item[]): Record<string, ItemFacts> {
-  const names = [...new Set(items.map((i) => i.name))].sort().join('|')
+export function useItemFacts(wanted: string[]): Record<string, ItemFacts> {
+  const names = [...new Set(wanted)].sort().join('|')
   const [facts, setFacts] = useState<Record<string, ItemFacts>>({})
   useEffect(() => {
     if (!names) return
@@ -53,6 +54,7 @@ export const itemClassName = (item: Item, facts?: ItemFacts) =>
 /** Everything known about an item, in the order the game shows it. */
 export function ItemText({ item, facts }: { item: Item; facts?: ItemFacts }) {
   const requires = item.requirements.length ? item.requirements.map((r) => (r.name === 'Level' ? `Level ${r.value}` : `${r.value} ${r.name}`)) : facts?.requires ?? []
+  const ix = useItems(), tier = (text: string) => { const t = ix && item.affixes.length ? tierLabel(ix, text, item.affixes) : null; return t && <small title={`${t[0] === 'P' ? 'Prefix' : 'Suffix'}, tier ${t.slice(1)}. Tier 1 is the best.`}> {t}</small> }
   const own = new Set(item.mods.map((m) => m.text))
   const implicit = (facts?.implicit ?? []).filter((t) => !own.has(t))
   const mods = item.mods.length ? item.mods
@@ -62,7 +64,7 @@ export function ItemText({ item, facts }: { item: Item; facts?: ItemFacts }) {
     !!stats.length && stats.map((s) => <p key={s.name}>{s.name}{s.value && <>: <b>{s.value}</b></>}</p>),
     !!requires.length && <p>Requires: <strong>{requires.join(', ')}</strong></p>,
     !!implicit.length && implicit.map((t) => <p key={t} className="mod">{t}</p>),
-    !!mods.length && mods.map((m, i) => <p key={i} className={m.must ? 'mod must' : 'mod'}>{m.text}{m.must && <small> must have</small>}{!!m.tags.length && <small> {m.tags.join(', ')}</small>}</p>),
+    !!mods.length && mods.map((m, i) => <p key={i} className={m.must ? 'mod must' : 'mod'}>{m.text}{tier(m.text)}{m.must && <small> must have</small>}{!!m.tags.length && <small> {m.tags.join(', ')}</small>}</p>),
     (!!item.runes.length || item.anointment) && <>{item.runes.map((r, i) => <p key={i} className="rune">{r.name}</p>)}{item.anointment && <p>Anointed: <strong>{titleize(item.anointment.replace(/^anointment-/, ''))}</strong></p>}</>,
     !!item.flags.length && item.flags.map((f) => <p key={f} className="flag">{f}</p>),
   ]
@@ -102,7 +104,14 @@ function rankOf(stage: Stage, g: GearSlot): number {
   return (exact >= 0 ? exact : stage.gearPriority.findIndex(same)) + 1
 }
 
-export function EquipmentBoard({ stage, facts }: { stage: Stage; facts: Record<string, ItemFacts> }) {
+/** Slots wide enough to say what belongs there. */
+const NAMED = new Set(['mainHand', 'offHand', 'helmet', 'body', 'gloves', 'boots', 'belt'])
+interface BoardProps {
+  stage: Stage; gear: GearSlot[]; facts: Record<string, ItemFacts>
+  /** Shows your own gear: slots become buttons that choose what to look at. */
+  pick?: { slot: string; onPick: (slot: string) => void }
+}
+export function EquipmentBoard({ stage, gear, facts, pick }: BoardProps) {
   const wiki = useWiki()
   const { progress } = useBuild()
   const tipId = useId()
@@ -118,21 +127,21 @@ export function EquipmentBoard({ stage, facts }: { stage: Stage; facts: Record<s
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('scroll', hide, true) }
   }, [tip])
 
-  const inSet = (set: string) => stage.gear.filter((g) => g.slot.endsWith(`.${set}`))
-  const sets = ['set1', 'set2', ...(inSet('set3').length ? ['set3'] : [])]
-  const set = picked.stage === stage.id ? picked.set : sets.find((s) => inSet(s).length) ?? 'set1'
-  const at = (slot: string) => stage.gear.find((g) => g.slot === slot || g.slot === `${slot}.${set}`)
+  const inSet = (set: string) => gear.filter((g) => g.slot.endsWith(`.${set}`))
+  const sets = ['set1', 'set2', ...([...gear, ...stage.gear].some((g) => g.slot.endsWith('.set3')) ? ['set3'] : [])]
+  const set = pick?.slot.split('.')[1] ?? (picked.stage === stage.id ? picked.set : sets.find((s) => inSet(s).length) ?? 'set1')
+  const at = (slot: string) => gear.find((g) => g.slot === slot || g.slot === `${slot}.${set}`)
   const twoHanded = at('mainHand')?.item.twoHanded ? at('mainHand') : undefined
-  const others = stage.gear.filter((g) => !(baseSlot(g.slot) in PLACES))
+  const others = gear.filter((g) => !(baseSlot(g.slot) in PLACES))
 
   const cell = (g: GearSlot, style?: React.CSSProperties) => {
-    const { item } = g, rank = rankOf(stage, g), got = progress.done.includes(keys.gear(g.slot, item.slug))
+    const { item } = g, rank = pick ? 0 : rankOf(stage, g), got = !pick && progress.done.includes(keys.gear(g.slot, item.slug))
     const show = (e: { currentTarget: Element }) => setTip({ gear: g, anchor: e.currentTarget.closest('.slot')! })
     return (
-      <div key={g.slot} className={`slot is-${rarity(item)}${got ? ' got' : ''}`} style={style} onPointerEnter={(e) => { if (e.pointerType !== 'touch') show(e) }} onPointerLeave={hide}>
-        <button className="slot-item" aria-label={`${g.label}: ${item.name}`} aria-describedby={tip?.gear === g ? tipId : undefined}
-          onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) show(e) }} onBlur={hide} onClick={() => { hide(); wiki(item.name) }}><Art item={item} /></button>
-        <Tick id={keys.gear(g.slot, item.slug)} label={`Got ${item.name}`} />
+      <div key={g.slot} className={`slot is-${rarity(item)}${got ? ' got' : ''}${pick?.slot === g.slot ? ' picked' : ''}`} style={style} onPointerEnter={(e) => { if (e.pointerType !== 'touch') show(e) }} onPointerLeave={hide}>
+        <button className="slot-item" aria-label={`${g.label}: ${item.name}`} aria-describedby={tip?.gear === g ? tipId : undefined} aria-pressed={pick && pick.slot === g.slot}
+          onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) show(e) }} onBlur={hide} onClick={() => { hide(); if (pick) pick.onPick(g.slot); else wiki(item.name) }}><Art item={item} /></button>
+        {!pick && <Tick id={keys.gear(g.slot, item.slug)} label={`Got ${item.name}`} />}
         {item.tradeUrl && <a className="slot-trade" href={item.tradeUrl} target="_blank" rel="noreferrer noopener" aria-label={`Find ${item.name} on the trade site`}><Scales /><span>Trade</span></a>}
         {rank > 0 && <span className="slot-rank" aria-label={`Priority ${rank}`}>{rank}</span>}
       </div>
@@ -140,12 +149,16 @@ export function EquipmentBoard({ stage, facts }: { stage: Stage; facts: Record<s
   }
   return (
     <div className="equipment">
-      <div className="sets" role="group" aria-label="Weapon set">{sets.map((s) => <button key={s} aria-pressed={s === set} onClick={() => setPicked({ stage: stage.id, set: s })}>Set {s.slice(3)}</button>)}</div>
+      <div className="sets" role="group" aria-label="Weapon set">{sets.map((s) => <button key={s} aria-pressed={s === set} onClick={() => { setPicked({ stage: stage.id, set: s }); pick?.onPick(`mainHand.${s}`) }}>Set {s.slice(3)}</button>)}</div>
       <div className="board">
         {Object.entries(PLACES).map(([slot, p]) => {
           const g = at(slot)
           if (g) return cell(g, place(p))
-          if (slot === 'extraRing') return null // only some builds have this slot
+          if (slot === 'extraRing' && !(pick && stage.gear.some((x) => x.slot === slot))) return null // only some builds have this slot
+          if (pick && !(slot === 'offHand' && twoHanded)) {
+            const key = /Hand$/.test(slot) ? `${slot}.${set}` : slot
+            return <button key={slot} className={`slot empty add${pick.slot === key ? ' picked' : ''}`} style={place(p)} aria-pressed={pick.slot === key} aria-label={`${slotLabel(slot)}: empty`} title={slotLabel(slot)} onClick={() => pick.onPick(key)}>+{NAMED.has(slot) && <small>{slotLabel(slot)}</small>}</button>
+          }
           return <div key={slot} className="slot empty" style={place(p)}>{slot === 'offHand' && twoHanded && <Art item={twoHanded.item} />}</div>
         })}
       </div>

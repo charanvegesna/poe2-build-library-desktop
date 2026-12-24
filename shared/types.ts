@@ -104,5 +104,19 @@ export type ChangeKind = 'added' | 'removed' | 'changed' | 'reordered'
 export interface Change { kind: ChangeKind; label: string; detail?: string; nodeId?: string }
 export interface ChangeGroup { area: string; stage: string | null; changes: Change[] }
 
-export interface Progress { stageId: string | null; level: number | null; done: string[] }
+/** Which item counts for a slot on the Resistances screen. */
+export type Pick = 'mine' | 'guide' | 'try' | 'none'
+export interface ResistSetup {
+  picks: Record<string, Pick>; tries: Record<string, string>; passives: boolean; set: string
+  extra: { fire: number; cold: number; lightning: number; chaos: number }
+}
+export interface Progress {
+  stageId: string | null; level: number | null; done: string[]
+  /** Your own items by slot, as the text the game copies. */
+  gear?: Record<string, string>
+  attributes?: { str: number | null; dex: number | null; int: number | null }
+  /** 1 to 6, or 7 for the endgame. */
+  act?: number
+  resist?: ResistSetup
+}
 export interface ImportResult { id: number; status: 'created' | 'updated' | 'unchanged'; name: string }

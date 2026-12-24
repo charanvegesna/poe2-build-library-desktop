@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { diffBuilds } from '../shared/diff.ts'
 import { GuideFormatError, normalize, readableAffix, richText, titleize } from '../shared/normalize.ts'
-import { orderStages, stageLevels, stageNeeds, withoutStarts } from '../shared/plan.ts'
+import { orderStages, stageForLevel, stageLevels, stageNeeds, withoutStarts } from '../shared/plan.ts'
 import { buildTree, cleanStat } from '../shared/tree.ts'
+import type { Build } from '../shared/types.ts'
 import { parseBuildUrl, safeUrl } from '../shared/url.ts'
 import { load, OLD_NODES, para, rawTree } from './fixtures.ts'
 
@@ -127,6 +128,10 @@ describe('tree', () => {
 describe('stages by level', () => {
   it.each([['Level 1-15 (Act 1)', [1, 15]], ['Lvl 16 to 50', [16, 50]], ['Level 75', [75, 75]], ['Level 65+', [65, 100]], ['ACT 2', null], ["End of Act 1", null]])(
     '%s', (t, r) => expect(stageLevels(t as string)).toEqual(r))
+  it('finds the stage for a level, also when titles name acts or maps', () => {
+    const build = { stages: ['Lvl 1-23', '23+ Unarmed', 'Act 3-6', 'Campaign End / Early Maps', 'Early Endgame', '20+ Divines'].map((title) => ({ title })) } as unknown as Build
+    expect([12, 23, 32, 33, 64, 65, 90].map((l) => stageForLevel(build, l)?.title)).toEqual(['Lvl 1-23', '23+ Unarmed', '23+ Unarmed', 'Act 3-6', 'Act 3-6', 'Campaign End / Early Maps', 'Campaign End / Early Maps'])
+  })
   it('lists each needed gem and item once', () => {
     const n = stageNeeds(normalize(load('gemling')).stages[2])
     expect(new Set(n.map((x) => x.key)).size).toBe(n.length)

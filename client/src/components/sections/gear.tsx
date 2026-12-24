@@ -19,10 +19,10 @@ function ItemCard({ slot, label, item, facts }: { slot: string; label: string; i
 }
 export function Equipment() {
   const { stage } = useBuild()
-  const facts = useItemFacts(stage.gear.map((g) => g.item))
+  const facts = useItemFacts(stage.gear.map((g) => g.item.name))
   return (
     <>
-      {stage.gear.length ? <EquipmentBoard stage={stage} facts={facts} /> : <p className="dim">This stage lists no equipment.</p>}
+      {stage.gear.length ? <EquipmentBoard stage={stage} gear={stage.gear} facts={facts} /> : <p className="dim">This stage lists no equipment.</p>}
       {!!stage.gearPriority.length && <section><h3>Equipment priority</h3><ol className="ranked">{stage.gearPriority.map((p, i) => <li key={i}><Icon src={p.icon} size={34} /><span><Term name={p.name} /><small>{p.slot}</small>{p.note && <small>{p.note}</small>}</span></li>)}</ol></section>}
       {!!stage.gearNotes.length && <section><h3>Author’s notes</h3><Prose nodes={stage.gearNotes} /></section>}
       {!!stage.gear.length && <details className="gear-list"><summary>Show all items as a list</summary><div className="cards">{stage.gear.map((g) => <ItemCard key={g.slot} slot={g.slot} label={g.label} item={g.item} facts={facts[g.item.name]} />)}</div></details>}

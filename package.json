@@ -38,7 +38,8 @@
     "package:windows": "npm run build && electron-builder --win --publish never",
     "install:linux": "node scripts/install-linux.ts",
     "copy-library": "node scripts/copy-library.ts",
-    "update-tree": "node scripts/update-tree.ts"
+    "update-tree": "node scripts/update-tree.ts",
+    "update-items": "node scripts/update-items.ts"
   },
   "build": {
     "appId": "io.github.poe2buildlibrary.desktop",
@@ -51,6 +52,7 @@
       "build/**",
       "client/dist/**",
       "data/tree.json",
+      "data/items.json",
       "data/icon.png",
       "data/PathOfBuilding-LICENSE.md",
       "package.json",

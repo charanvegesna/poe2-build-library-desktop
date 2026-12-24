@@ -12,6 +12,7 @@ import { WikiPanel, WikiSearch } from './components/Wiki.tsx'
 import { GemPriority, HowItPlays, More, Overview, Resources, SkillTree } from './components/sections/guide.tsx'
 import { LevelOrder, Quests, SkillOrder } from './components/sections/leveling.tsx'
 import { Atlas, Equipment, Jewels } from './components/sections/gear.tsx'
+import { Resistances, StatsToLookFor, Upgrades } from './components/sections/mygear.tsx'
 import { Compare, MyProgress, Notes, Shopping } from './components/sections/mine.tsx'
 import { Changes } from './components/sections/changes.tsx'
 
@@ -30,6 +31,9 @@ const SECTIONS: Section[] = [
   { id: 'gear', title: 'Equipment', group: 'Gear', view: Equipment, staged: true, when: (b) => b.stages.some((s) => s.gear.length || s.gearNotes.length) },
   { id: 'jewels', title: 'Jewels & ascendancy', group: 'Gear', view: Jewels, staged: true, when: (b) => b.stages.some((s) => s.jewels.length || s.tree.ascendancy.length) },
   { id: 'atlas', title: 'Atlas & endgame', group: 'Gear', view: Atlas, staged: true, when: (b) => b.stages.some((s) => s.atlas.length || s.atlasNotes.length) },
+  { id: 'upgrades', title: 'Upgrades', group: 'My gear', view: Upgrades, staged: true },
+  { id: 'resists', title: 'Resistances', group: 'My gear', view: Resistances, staged: true },
+  { id: 'stats', title: 'Stats to look for', group: 'My gear', view: StatsToLookFor, staged: true },
   { id: 'progress', title: 'My progress', group: 'Mine', view: MyProgress },
   { id: 'shopping', title: 'Shopping list', group: 'Mine', view: Shopping },
   { id: 'notes', title: 'My notes', group: 'Mine', view: Notes },

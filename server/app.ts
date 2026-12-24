@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import { ZodError } from 'zod'
@@ -11,12 +12,12 @@ import { wikiRoutes } from './routes/wiki.ts'
 export const HOST = 'library'
 export const ORIGIN = `app://${HOST}`
 
-export interface AppOptions { treeFile: string; clientDir?: string; fetcher?: typeof fetch; onError?: (e: unknown) => void }
+export interface AppOptions { dataDir: string; clientDir?: string; fetcher?: typeof fetch; onError?: (e: unknown) => void }
 
 export function createApp(store: Store, options: AppOptions) {
   const app = Fastify({ logger: false })
-  const tree = buildTree(JSON.parse(readFileSync(options.treeFile, 'utf8')) as RawTree)
-  const treeJson = JSON.stringify(tree)
+  const tree = buildTree(JSON.parse(readFileSync(join(options.dataDir, 'tree.json'), 'utf8')) as RawTree)
+  const treeJson = JSON.stringify(tree), itemsJson = readFileSync(join(options.dataDir, 'items.json'), 'utf8')
   const names = new Map(tree.nodes.map((n) => [n.id, n.name]))
   const nodeName = (id: string) => names.get(id) ?? tree.options[id]?.name ?? `Unknown node ${id}`
 
@@ -40,6 +41,7 @@ export function createApp(store: Store, options: AppOptions) {
   })
 
   app.get('/api/tree', (_req, reply) => reply.type('application/json').header('cache-control', 'no-cache').send(treeJson))
+  app.get('/api/items', (_req, reply) => reply.type('application/json').header('cache-control', 'no-cache').send(itemsJson))
   buildRoutes(app, store, nodeName)
   wikiRoutes(app, store, options.fetcher)
 

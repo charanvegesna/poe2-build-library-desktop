@@ -38,7 +38,7 @@ function start() {
     dialog.showErrorBox('Your library could not be opened', `${join(home, 'builds.db')}\n\n${(e as Error).message}`)
     return app.quit()
   }
-  const library = openLibrary(store, { treeFile: join(root, 'data/tree.json'), clientDir: join(root, 'client/dist'), onError: (e) => console.error(e) })
+  const library = openLibrary(store, { dataDir: join(root, 'data'), clientDir: join(root, 'client/dist'), onError: (e) => console.error(e) })
   session.defaultSession.setPermissionRequestHandler((_wc, permission, allow) => allow(permission === 'clipboard-sanitized-write'))
 
   const { maximized, ...size } = savedSize()

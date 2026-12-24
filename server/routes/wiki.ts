@@ -19,6 +19,7 @@ export const statLines = (text: unknown): string[] =>
     .map((l) => l.replace(/<[^>]*>/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/'{2,}/g, '').trim()).filter(Boolean)
 
 class WikiDown extends Error {}
+const PAUSE_MS = 5 * 60_000
 
 export function wikiRoutes(app: FastifyInstance, store: Store, fetcher: typeof fetch = fetch) {
   // One request at a time with a small gap, so the app stays light on the wiki.
@@ -29,13 +30,22 @@ export function wikiRoutes(app: FastifyInstance, store: Store, fetcher: typeof f
     return run
   }
 
+  // When the wiki says there were too many requests, ask nothing at all for a while.
+  let pausedUntil = 0
+  async function get(url: string, init: RequestInit = {}): Promise<Response> {
+    if (Date.now() < pausedUntil) throw new WikiDown()
+    const res = await fetcher(url, { headers: HEADERS, signal: AbortSignal.timeout(12_000), ...init })
+    if (res.status === 429) { pausedUntil = Date.now() + Math.min(HOUR, Math.max(PAUSE_MS, Number(res.headers.get('retry-after')) * 1000 || 0)); throw new WikiDown() }
+    return res
+  }
+
   async function api(params: Record<string, string>, ttl: number): Promise<any> {
     const query = new URLSearchParams({ ...params, format: 'json' }).toString()
     const hit = store.cached(query)
     if (hit) return JSON.parse(hit)
     try {
       const body = await inTurn(async () => {
-        const res = await fetcher(`${API}?${query}`, { headers: HEADERS, signal: AbortSignal.timeout(12_000) })
+        const res = await get(`${API}?${query}`)
         if (!res.ok || !res.headers.get('content-type')?.includes('json')) throw new WikiDown()
         return res.text()
       })
@@ -49,7 +59,7 @@ export function wikiRoutes(app: FastifyInstance, store: Store, fetcher: typeof f
     }
   }
 
-  const DOWN = { error: 'The PoE2 wiki could not be reached. Try again in a moment.' }
+  const DOWN = { get error() { return Date.now() < pausedUntil ? 'The PoE2 wiki is limiting requests right now. Try again in a few minutes.' : 'The PoE2 wiki could not be reached. Try again in a moment.' } }
   const icon = (file: unknown) =>
     typeof file === 'string' && file ? `/api/wiki/icon?file=${encodeURIComponent(file.replace(/^File:/, ''))}` : null
 
@@ -113,6 +123,26 @@ export function wikiRoutes(app: FastifyInstance, store: Store, fetcher: typeof f
     }
   })
 
+  /** Pictures for many items with one request. The wiki names the files after the items. */
+  app.get('/api/wiki/icons', async (req) => {
+    const { names } = z.object({ names: z.string().max(4000) }).parse(req.query)
+    const wanted = [...new Set(names.split('|').map((n) => n.replace(/[\[\]{}<>#|]/g, '').trim()).filter((n) => n && n.length <= 80))].slice(0, 50)
+    const known = new Map(wanted.flatMap((n) => { const hit = store.cached(`icon:${n}`); return hit ? [[n, JSON.parse(hit) as string | null]] : [] }))
+    const ask = wanted.filter((n) => !known.has(n))
+    if (ask.length) {
+      try {
+        const r = await api({ action: 'query', prop: 'imageinfo', iiprop: 'url', titles: ask.map((n) => `File:${n} inventory icon.png`).join('|') }, HOUR)
+        const urls = new Map((Object.values(r.query?.pages ?? {}) as any[]).map((p) => [String(p.title).toLowerCase(), p.imageinfo?.[0]?.url]))
+        for (const n of ask) {
+          const url = urls.get(`file:${n} inventory icon.png`.toLowerCase()), path = typeof url === 'string' && url.startsWith(`${WIKI}/images/`) ? new URL(url).pathname : null
+          known.set(n, path)
+          store.cachePut(`icon:${n}`, JSON.stringify(path), (path ? 30 : 3) * 24 * HOUR)
+        }
+      } catch (e) { if (!(e instanceof WikiDown)) throw e } // pictures are optional
+    }
+    return Object.fromEntries([...known].flatMap(([n, path]) => (path ? [[n, `/api/wiki/image?path=${encodeURIComponent(path)}`]] : [])))
+  })
+
   app.get('/api/wiki/page', async (req, reply) => {
     const { title } = z.object({ title: z.string().trim().min(1).max(200) }).parse(req.query)
     try {
@@ -130,12 +160,16 @@ export function wikiRoutes(app: FastifyInstance, store: Store, fetcher: typeof f
   async function image(path: string) {
     const hit = images.get(path)
     if (hit) return hit
-    const res = await fetcher(`${WIKI}${path}`, { headers: HEADERS, signal: AbortSignal.timeout(12_000), redirect: 'error' })
+    // Item pictures are small and shown often, so they are kept between sessions.
+    const keep = /_inventory_icon\.\w+$/.test(path), saved = keep && store.cached(`image:${path}`)
+    if (saved) { const s = JSON.parse(saved), out = { type: String(s.type), body: Buffer.from(s.body, 'base64') }; images.set(path, out); return out }
+    const res = await get(`${WIKI}${path}`, { redirect: 'error' })
     const type = res.headers.get('content-type') ?? ''
     if (!res.ok || !/^image\/(png|jpeg|gif|webp)/.test(type)) return null
     const out = { type, body: Buffer.from(await res.arrayBuffer()) }
     if (images.size > 500) images.delete(images.keys().next().value!)
     images.set(path, out)
+    if (keep && out.body.length < 200_000) store.cachePut(`image:${path}`, JSON.stringify({ type, body: out.body.toString('base64') }), 30 * 24 * HOUR)
     return out
   }
   app.get('/api/wiki/image', async (req, reply) => {

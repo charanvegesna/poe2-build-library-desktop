@@ -5,9 +5,9 @@ import { Store } from '../server/db.ts'
 import { load } from './fixtures.ts'
 
 const headers = { host: HOST, origin: ORIGIN }
-const treeFile = join(import.meta.dirname, '../data/tree.json')
+const dataDir = join(import.meta.dirname, '../data')
 let store: Store, app: ReturnType<typeof createApp>, fetcher: ReturnType<typeof vi.fn>
-beforeEach(() => { store = new Store(':memory:'); fetcher = vi.fn(); app = createApp(store, { treeFile, fetcher: fetcher as never }) })
+beforeEach(() => { store = new Store(':memory:'); fetcher = vi.fn(); app = createApp(store, { dataDir, fetcher: fetcher as never }) })
 afterEach(async () => { await app.close(); store.close() })
 const call = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: object, h: object = headers) => app.inject({ method, url, payload, headers: h as never })
 
@@ -54,6 +54,24 @@ describe('access', () => {
   })
 })
 
+describe('my gear', () => {
+  it('saves gear next to progress, still accepts old progress, and refuses nonsense', async () => {
+    await call('POST', '/api/import', load('druid'))
+    const old = { stageId: null, level: 12, done: [] }
+    expect((await call('PUT', '/api/builds/1/progress', old)).statusCode).toBe(200)
+    expect((await call('GET', '/api/builds/1')).json().progress).toEqual(old)
+    const full = { ...old, act: 3, gear: { boots: 'Rarity: Rare' }, attributes: { str: 10, dex: null, int: null }, resist: { picks: { boots: 'mine' }, tries: {}, passives: true, set: 'set1', extra: { fire: 5, cold: 0, lightning: 0, chaos: 0 } } }
+    expect((await call('PUT', '/api/builds/1/progress', full)).statusCode).toBe(200)
+    expect((await call('GET', '/api/builds/1')).json().progress).toEqual(full)
+    for (const bad of [{ ...full, act: 9 }, { ...full, gear: { boots: 'x'.repeat(9000) } }, { ...full, resist: { ...full.resist, picks: { boots: 'other' } } }]) expect((await call('PUT', '/api/builds/1/progress', bad)).statusCode).toBe(400)
+  })
+  it('serves the item data', async () => {
+    const r = await call('GET', '/api/items')
+    expect(r.statusCode).toBe(200)
+    expect(r.json().bases.length).toBeGreaterThan(1000)
+  })
+})
+
 describe('wiki', () => {
   const json = (b: unknown) => new Response(JSON.stringify(b), { headers: { 'content-type': 'application/json' } })
   it('merges item and page results, exact match first, and caches', async () => {
@@ -80,6 +98,26 @@ describe('wiki', () => {
     await call('GET', url)
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect((await call('GET', '/api/wiki/items?names=')).json()).toEqual({})
+  })
+  it('finds pictures with one request, keeps them, and remembers what is missing', async () => {
+    const at = 'https://www.poe2wiki.net/images/a/ab/Iron_Ring_inventory_icon.png'
+    fetcher.mockImplementation(async (u: string) => u.includes('api.php')
+      ? json({ query: { pages: { 1: { title: 'File:Iron Ring inventory icon.png', imageinfo: [{ url: at }] }, '-1': { title: 'File:Nope inventory icon.png', missing: '' } } } })
+      : new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } }))
+    const url = `/api/wiki/icons?names=${encodeURIComponent('Iron Ring|Nope')}`, r = (await call('GET', url)).json()
+    expect(r).toEqual({ 'Iron Ring': `/api/wiki/image?path=${encodeURIComponent('/images/a/ab/Iron_Ring_inventory_icon.png')}` })
+    expect((await call('GET', url)).json()).toEqual(r)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    for (let i = 0; i < 2; i++) expect((await call('GET', r['Iron Ring'])).rawPayload).toEqual(Buffer.from([1, 2, 3]))
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+  it('stops asking for a while when the wiki limits requests', async () => {
+    fetcher.mockImplementation(async () => new Response('slow down', { status: 429 }))
+    const r = await call('GET', '/api/wiki/page?title=Headhunter')
+    expect([r.statusCode, r.json().error]).toEqual([502, expect.stringMatching(/limiting requests/)])
+    expect((await call('GET', '/api/wiki/search?q=belt')).statusCode).toBe(502)
+    expect((await call('GET', '/api/wiki/icons?names=Belt')).json()).toEqual({})
+    expect(fetcher).toHaveBeenCalledTimes(1)
   })
   it('explains when the wiki is down', async () => {
     fetcher.mockRejectedValue(new Error('offline'))
